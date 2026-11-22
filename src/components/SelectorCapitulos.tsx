@@ -2,11 +2,13 @@ import { useAppStore } from '../store';
 import { CHAPTER_NODES } from '../data/chapters';
 
 export default function SelectorCapitulos() {
-  const setSelectedChapter = useAppStore((state) => state.setSelectedChapter);
+  // CORRECCIÓN: Se actualizó el nombre a setSelectedChapterId para coincidir con tu store
+  const setSelectedChapterId = useAppStore((state) => state.setSelectedChapterId);
   const setStage = useAppStore((state) => state.setStage);
 
   const handleSelect = (id: string) => {
-    setSelectedChapter(id);
+    // CORRECCIÓN: Se usa el nuevo nombre de la función aquí
+    setSelectedChapterId(id);
     setStage('reflexionar');
   };
 

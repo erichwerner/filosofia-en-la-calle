@@ -1,5 +1,6 @@
-import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -10,8 +11,9 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
-// Inicializar Firebase
+// Inicializar la aplicación de Firebase
 const app = initializeApp(firebaseConfig);
 
-// Inicializar y exportar Firestore para usarlo en tus bancadas/chats
+// Exportar los servicios para usarlos en el resto de la aplicación
+export const auth = getAuth(app);
 export const db = getFirestore(app);

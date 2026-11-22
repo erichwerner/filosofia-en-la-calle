@@ -1,53 +1,60 @@
 import { create } from 'zustand';
 
-// 1. Interfaces de Datos
-export interface ChapterNode {
-  id: string;
-  title: string;
-  challenge: string;
-  context: string;
-  fullText: string;
+// 1. Tipos de datos permitidos
+export type Stage = 'inicio' | 'seleccionar' | 'reflexionar' | 'leer' | 'historial';
+
+export interface UserProfile {
+  uid: string;
+  email: string | null;
 }
 
-// 2. Tipos para el Flujo de la Aplicación
-export type AppStage = 'inicio' | 'seleccionar' | 'reflexionar' | 'leer';
-
-// 3. Interfaz del Estado Global
+// 2. Definición de la estructura de nuestra tienda
 interface AppState {
   // Estado de navegación
-  stage: AppStage;
+  stage: Stage;
+  setStage: (stage: Stage) => void;
+  
+  // Estado del capítulo
   selectedChapterId: string | null;
+  setSelectedChapterId: (id: string | null) => void;
   
-  // Datos del estudiante
+  // Reflexión inicial del estudiante
   chapterReflection: string;
-
-  // Acciones (Mutadores de estado)
-  setStage: (stage: AppStage) => void;
-  setSelectedChapter: (id: string | null) => void;
-  setReflection: (text: string) => void;
+  setChapterReflection: (reflection: string) => void;
   
-  // Acción auxiliar para reiniciar el ciclo
+  // Estado de autenticación
+  user: UserProfile | null;
+  setUser: (user: UserProfile | null) => void;
+  
+  // Nombre de la sesión para guardar el debate
+  sessionName: string;
+  setSessionName: (name: string) => void;
+  
+  // Utilidades
   resetFlow: () => void;
 }
 
-// 4. Creación del Store
+// 3. Creación de la tienda global (Zustand)
 export const useAppStore = create<AppState>((set) => ({
-  // Valores iniciales: la aplicación arranca en la portada
   stage: 'inicio',
-  selectedChapterId: null,
-  chapterReflection: '',
-
-  // Funciones para actualizar el estado
   setStage: (stage) => set({ stage }),
   
-  setSelectedChapter: (id) => set({ selectedChapterId: id }),
+  selectedChapterId: null,
+  setSelectedChapterId: (id) => set({ selectedChapterId: id }),
   
-  setReflection: (text) => set({ chapterReflection: text }),
+  chapterReflection: '',
+  setChapterReflection: (reflection) => set({ chapterReflection: reflection }),
   
-  // Al volver al índice, reiniciamos a la vista de selección de capítulos
+  user: null,
+  setUser: (user) => set({ user }),
+  
+  sessionName: '',
+  setSessionName: (name) => set({ sessionName: name }),
+  
   resetFlow: () => set({ 
-    stage: 'seleccionar', 
+    stage: 'seleccionar', // Mandamos al selector de capítulos al reiniciar
     selectedChapterId: null, 
-    chapterReflection: '' 
+    chapterReflection: '',
+    sessionName: '' // Limpiamos el nombre de la sesión
   }),
 }));

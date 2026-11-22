@@ -1,6 +1,15 @@
-import type { ChapterNode } from '../store';
+import type { ChapterNode } from './types';
+import { CHAPTER_METADATA } from './chapterMetadata';
 
-export const CHAPTER_NODES: ChapterNode[] = [
+export interface ChapterData extends ChapterNode {
+  fullText?: string;
+  asalto1?: string;
+  asalto2?: string;
+}
+
+const RAW_CHAPTER_NODES: ChapterData[] = [
+
+
   {
     id: 'cap-1',
     title: 'Capítulo 1: La Pareja',
@@ -1230,6 +1239,13 @@ Marcuse estudió filosofía e ingresó en la Escuela de Fráncfort, pero ese mis
 Marcuse denuncia que, bajo la aparente libertad de nuestras democracias, se esconden unas determinadas formas de represión y control social, cuya función es impedir a toda costa la revolución. Aunque nos creamos libres, nuestra época es la de mayor sometimiento de la historia. En la Antigüedad, el esclavo era consciente de su esclavitud, y en la Edad Media el siervo sabía que estaba sometido al señor feudal, pero hoy no sólo estamos igual de sometidos que en el pasado, sino que, además, no somos conscientes de ello. Puede que estés pensando que tú no percibes que te controlen y te sometan y que, por lo tanto, Marcuse se equivoca. El problema es que, antes, el control era muy evidente porque se ejercía mediante el terror, pero ahora se consigue subrepticiamente mediante la técnica. ¿Te has parado a leer todas las condiciones que aceptas cuando bajas una aplicación a tu móvil? ¿Has reflexionado sobre el hecho de que tu teléfono es un instrumento desde el que te están espiando y que encima tú has pagado con la idea de que con él haces tu vida más cómoda? La liga española de fútbol sacó una aplicación cuya verdadera función no era ofrecerte toda la información sobre lo que ocurre en el terreno de juego, sino que fueses su chivato en los bares y controlar así los establecimientos que ponen los partidos sin su correspondiente licencia. ¿Cómo era esto posible? Muy fácil, esta aplicación usa el micrófono de tu teléfono y tu ubicación para descubrir si el bar en el que estás viendo el partido con tus amigos lo retransmite con o sin licencia. Ahora pregúntate por qué son gratis las cosas por las que no pagas nada, como las redes sociales, o para qué sirven realmente las tarjetas de fidelización, los asistentes virtuales o tecnología como la de Arkangel. Tú piensas que estás comprando confort cuando lo que haces es aumentar tus cadenas. Hemos creado una sociedad de siervos voluntarios que han vendido su libertad a cambio de seguridad y comodidad.
 Para Marcuse, tanto el comunismo como el capitalismo son un totalitarismo. En ambos sistemas se elimina la libertad, se planifica la vida y se controla el pensamiento del individuo. En el capitalismo, el hombre moderno ha quedado reducido a un mero consumidor, por eso Marcuse lo llama «hombre unidimensional». El capitalismo usa la técnica para crear no sólo productos, sino también a sus consumidores. Así, la técnica nos va modelando para que seamos todos iguales y confundamos la libertad con el consumo. Las mercancías se convierten en nuestros fetiches y nos adoctrinan generando falsas necesidades. Cuando compramos un iPhone no estamos comprando un móvil, sino estatus social, modernidad, juventud, belleza, libertad, etcétera. Mientras que algunas religiones poseen figuras a las que adoran porque les atribuyen poderes sobrenaturales, nosotros hacemos esto con los productos de consumo.
 El capitalismo genera un exceso de producción al que se debe dar salida. Por eso, el sistema hace uso de la técnica para generar en nosotros unas pautas de consumo y convertirnos en una pieza más del engranaje. La técnica, en vez de ser usada para liberarnos del trabajo, se utiliza para someteros. En un mundo tan avanzado tecnológicamente como el nuestro, ¿no deberíamos trabajar menos horas? ¿No deberíamos estar dedicando la mayor parte de nuestro tiempo a tareas que nos hacen crecer como personas: aprender cosas nuevas, desarrollar una habilidad, criar a nuestros hijos, escribir un libro, dialogar con nuestros conciudadanos, etcétera? En cambio, ¿a qué nos ha reducido la técnica? «A tener empleos que odiamos para producir mierda que no necesitamos».`
-  },
- 
-];
+  } // <-- 1. Se cierra el capítulo 28
+]; // <-- 2. ¡AQUÍ SE CIERRA LA LISTA RAW_CHAPTER_NODES!
+
+// 3. Y AHORA SÍ, AFUERA DE LA LISTA, VA LA FUNCIÓN MÁGICA:
+export const CHAPTER_NODES: ChapterData[] = RAW_CHAPTER_NODES.map(cap => ({
+  ...cap,
+  asalto1: CHAPTER_METADATA[cap.id]?.asalto1 || "¿Qué te ha llamado la atención de lo que llevas leído? Conéctala con algo que hayas vivido.",
+  asalto2: CHAPTER_METADATA[cap.id]?.asalto2 || "Conecta esta lectura con tu realidad cotidiana o reflexiones libres.",
+  glosario: CHAPTER_METADATA[cap.id]?.glosario ||[]
+ })); 
