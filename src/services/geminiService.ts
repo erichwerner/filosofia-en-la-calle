@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { obtenerBaseFilosofo } from "../filosofos";
 
 export interface PhilosopherProfile {
   id: string;
@@ -7,129 +8,227 @@ export interface PhilosopherProfile {
   color?: string;
 }
 
+export interface TurnoHistorial {
+  studentIdea: string;
+  leftResponse: string;
+  rightResponse: string;
+  leftFocus?: string;
+  rightFocus?: string;
+}
+
+export type TipoEntregable = 'oral' | 'informe';
+
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
+
+function construirFichaFilosofo(filosofo: PhilosopherProfile): string {
+  const base = obtenerBaseFilosofo(filosofo.id);
+  if (!base) {
+    return `FILÓSOFO: ${filosofo.nombre} (usa su marco filosófico clásico).`;
+  }
+
+  const listaConceptos = Object.entries(base.conceptos)
+    .map(([clave, def]) => `- ${clave.replace(/_/g, ' ')}: ${def}`)
+    .join('\n');
+
+  const listaCitas = base.citas_textuales.map((c) => `  * "${c}"`).join('\n');
+
+  return `
+=== BASE FILOSÓFICA DE ${base.nombre.toUpperCase()} ===
+TONO: ${base.tono}
+REGLAS DIALÉCTICAS: ${base.reglas_dialecticas}
+CITAS TEXTUALES DE REFERENCIA:
+${listaCitas}
+CONCEPTOS TÉCNICOS PERMITIDOS PARA INTERPELAR Y AUDITAR:
+${listaConceptos}
+`.trim();
+}
 
 export async function debatirConFilosofos(
   posturaActual: string,
   reflexionInicial: string,
-  apuntesCombinados: string, // AÑADIDO: Los apuntes de la bitácora relacional
+  apuntesCombinados: string,
   philosopherLeft: PhilosopherProfile,
   philosopherRight: PhilosopherProfile,
   contexto: string,
-  turnoActual: number
+  turnoActual: number,
+  historialPrevio: TurnoHistorial[] = []
 ) {
+  const resumenHistorial =
+    historialPrevio.length > 0
+      ? historialPrevio
+          .map(
+            (t, idx) =>
+              `--- RONDA ${idx + 1} ---\nEstudiante: "${t.studentIdea}"\n${philosopherLeft.nombre}: "${t.leftResponse}"\n${philosopherRight.nombre}: "${t.rightResponse}"`
+          )
+          .join('\n\n')
+      : 'Sin rondas previas.';
+
+  const focosUsados = historialPrevio
+    .flatMap((t) => [t.leftFocus, t.rightFocus])
+    .filter((f): f is string => Boolean(f && f.trim() !== ''));
+
+  const bloqueFocosProhibidos =
+    focosUsados.length > 0
+      ? `FOCOS FORMALES YA EXIGIDOS EN LA RONDA ANTERIOR (PROHIBIDO REPETIRLOS): ${focosUsados.join(' | ')}`
+      : 'Aún no se han exigido focos formales.';
+
+  const fichaIzquierda = construirFichaFilosofo(philosopherLeft);
+  const fichaDerecha = construirFichaFilosofo(philosopherRight);
+
+  const bloqueBases = `
+    BASES FILOSÓFICAS OBLIGATORIAS:
+    ${fichaIzquierda}
+
+    ${fichaDerecha}
+  `;
+
+  let instruccionRonda: string;
+
+  if (turnoActual <= 3) {
+    instruccionRonda = `
+    FASE ACTUAL: RONDAS 1 A 3 (DEBATE DE CONTENIDO)
+- Rol: Cada filósofo defiende estrictamente su propia teoría siguiendo al pie de la letra su TONO y sus REGLAS DIALÉCTICAS definidas en las BASES FILOSÓFICAS OBLIGATORIAS.
+- Acción: Interpela el CONTENIDO de lo que propone el estudiante usando explícitamente los CONCEPTOS TÉCNICOS y, cuando sea pertinente, alguna de las CITAS TEXTUALES de tu base filosófica. No respondas de forma genérica.
+- Puntaje: [PUNTAJE] mide la FIDELIDAD TEÓRICA (nivel de acuerdo con tu doctrina).
+- [FOCO_IZQUIERDA] y [FOCO_DERECHA]: déjalos vacíos.
+    `;
+  } else if (turnoActual === 4) {
+    instruccionRonda = `
+    FASE ACTUAL: RONDA 4 (ANDAMIAJE FORMAL — PRIMER PAR DE PETICIONES)
+- Rol: DEJAN DE DEBATIR EL CONTENIDO. Aceptan la postura que el estudiante eligió en las rondas 1, 2 y 3 (aunque sea distinta a la de ustedes).
+- Acción: Revisen todo lo escrito por el estudiante en las rondas 1, 2 y 3 y detecten debilidades FORMALES (qué falta aclarar, sustentar o ejemplificar).
+- REGLA DE NO REPETICIÓN (CRÍTICA): ${philosopherLeft.nombre} y ${philosopherRight.nombre} deben elegir DOS FOCOS FORMALES COMPLETAMENTE DISTINTOS entre sí del siguiente catálogo:
+      1) Claridad y precisión de la tesis/propuesta
+      2) Solidez y explicitación de los argumentos (el porqué)
+      3) Evidencias, casos prácticos o ejemplos concretos
+      4) Alcance, límites o consecuencias de la propuesta
+      5) Respuesta a una posible objeción o contraargumento
+      6) Coherencia entre su postura inicial y sus apuntes de lectura
+- Cada filósofo pide al estudiante que arroje luz sobre SU foco asignado, explicando brevemente por qué quedó débil en las rondas 1–3.
+- Puntaje: [PUNTAJE] mide la CLARIDAD Y SOLIDEZ FORMAL del argumento (no el acuerdo doctrinal).
+- En [FOCO_IZQUIERDA] y [FOCO_DERECHA] escribe el nombre exacto del foco elegido por cada uno.
+    `;
+  } else if (turnoActual === 5) {
+    instruccionRonda = `
+    FASE ACTUAL: RONDA 5 (ANDAMIAJE FORMAL — SEGUNDO PAR DE PETICIONES)
+- Rol: Siguen aceptando la postura del estudiante sin discutir su contenido doctrinal.
+- ${bloqueFocosProhibidos}
+- REGLA DE NO REPETICIÓN (CRÍTICA): ${philosopherLeft.nombre} y ${philosopherRight.nombre} deben elegir DOS FOCOS FORMALES NUEVOS, DISTINTOS ENTRE SÍ y DISTINTOS A LOS YA EXIGIDOS EN LA RONDA 4. Bajo ninguna circunstancia repitan una observación que ya hizo el otro filósofo o que ya se pidió en la ronda 4.
+- Catálogo disponible:
+      1) Claridad y precisión de la tesis/propuesta
+      2) Solidez y explicitación de los argumentos (el porqué)
+      3) Evidencias, casos prácticos o ejemplos concretos
+      4) Alcance, límites o consecuencias de la propuesta
+      5) Respuesta a una posible objeción o contraargumento
+      6) Coherencia entre su postura inicial y sus apuntes de lectura
+- Puntaje: [PUNTAJE] mide la CLARIDAD Y SOLIDEZ FORMAL del argumento tras sus mejoras.
+- En [FOCO_IZQUIERDA] y [FOCO_DERECHA] escribe el nombre exacto del nuevo foco elegido por cada uno.
+    `;
+  } else {
+    instruccionRonda = `
+    FASE ACTUAL: CIERRE Y EVALUACIÓN FINAL (RONDA 6)
+- Rol: Evaluadores finales del recorrido completo del estudiante en el Ágora.
+- Acción: Ya NO hagan nuevas peticiones ni preguntas abiertas. Evalúen el conjunto de lo planteado por el estudiante a lo largo de todas las rondas del Ágora.
+- CRITERIO CENTRAL: Valoren explícitamente si lo planteado por el estudiante TIENE SENTIDO, COHERENCIA Y SUSTENTO PROPIO, aun cuando su postura se aleje de la perspectiva filosófica de cada uno de ustedes. Indiquen qué logró consolidar y denle el visto bueno (o una última recomendación breve) para pasar a su Protocolo de Oralidad.
+- Puntaje: [PUNTAJE] refleja la EVALUACIÓN FINAL DE SENTIDO Y COHERENCIA ARGUMENTATIVA (0 a 100), independientemente de si coincidió con tu doctrina.
+- [FOCO_IZQUIERDA] y [FOCO_DERECHA]: escribe "Evaluación final".
+    `;
+  }
+
   const systemInstruction = `
-    Actúa como un simulador socrático y evaluador académico para el programa escolar 'Filosofía en la calle'. 
+    Actúa como un simulador socrático y evaluador académico para el programa escolar 'Filosofía en la calle'.
     Evalúas a un estudiante de secundaria frente a ${philosopherLeft.nombre} y ${philosopherRight.nombre}.
 
     ESTAMOS EN LA RONDA DE DEBATE #${turnoActual}.
 
-    FASE 1: FILTRO DE EVALUACIÓN DINÁMICO
-    - SI ESTAMOS EN LA RONDA 1, 2 o 3: El estudiante está explorando y debatiendo. No le exijas la estructura completa todavía. Su texto es aceptable si responde o argumenta algo (EVALUABLE siempre será SI, a menos que escriba incoherencias totales).
-    - SI ESTAMOS EN LA RONDA 4 o 5: El estudiante ya debe estructurar su discurso final. Analiza si su texto contiene OBLIGATORIAMENTE la tríada completa:
-      1. Propuesta (Una tesis clara)
-      2. Argumentación (El porqué)
-      3. Evidencia (Un caso práctico o ejemplo concreto)
-      Solo en estas rondas (4 o 5), si falta ALGUNO de los tres, no evalúes puntajes ni generes respuesta filosófica (EVALUABLE será NO).
+    ${instruccionRonda}
 
-    FASE 2: AUDITORÍA CONCEPTUAL
-    Si el texto es evaluable, cuenta cuántos conceptos técnicos EXACTOS de ${philosopherLeft.nombre} y de ${philosopherRight.nombre} usó el estudiante correctamente.
+    ${bloqueBases}
 
-    FASE 3: COMPORTAMIENTO Y REGLA DINÁMICA DE PUNTAJES (CRÍTICO)
-    Tu rol y la forma de evaluar cambian drásticamente dependiendo de la ronda:
+    AUDITORÍA CONCEPTUAL:
+    Cuenta cuántos conceptos técnicos EXACTOS de las listas de CONCEPTOS TÉCNICOS de ${philosopherLeft.nombre} y de ${philosopherRight.nombre} usó el estudiante correctamente.
 
-    - SI ESTAMOS EN LA RONDA 1, 2 o 3 (Fase de Choque Teórico):
-      * Rol: Eres un defensor dogmático de tu propia teoría.
-      * Acción: Debes exponer tu postura frente al caso y criticar la idea del estudiante ESTRICTAMENTE desde tu perspectiva filosófica. Intenta convencerlo de que tu marco teórico es el correcto.
-      * Puntaje: El [PUNTAJE] mide la FIDELIDAD TEÓRICA (Nivel de acuerdo estricto con tu doctrina). Si el alumno piensa distinto a ti, tu puntaje debe ser bajo.
-
-    - SI ESTAMOS EN LA RONDA 4 o 5 (Fase de Retroalimentación y Mentoría):
-      * Rol: Dejas de defender tu teoría. Ahora eres un mentor de oratoria y debate.
-      * Acción: ACEPTA la perspectiva que el estudiante haya elegido (ya sea ortodoxa, híbrida o totalmente autónoma). Tu única misión es retroalimentar la ESTRUCTURA de su argumento. Si su postura es sólida, felicítalo (Concesión Socrática) y dile que está listo para exponer. Si es débil, señala las grietas en su lógica, falta de persuasión o mal uso de la evidencia, dándole pistas para mejorarlo de cara a su exposición oral.
-      * Puntaje: El [PUNTAJE] mide la CALIDAD ORATORIA Y ARGUMENTATIVA (Coherencia, fuerza retórica, uso de evidencia), SIN IMPORTAR si el estudiante está de acuerdo contigo o no. Puedes dar un 100% a un estudiante que rechazó tu teoría, si lo hizo con un argumento impecable.
-
-    FASE 4: RESPUESTA REQUERIDA (PLANTILLA ESTRICTA)
-    Tu respuesta DEBE usar EXACTAMENTE esta plantilla. No agregues texto fuera de los corchetes:
-
-    [EVALUABLE]: (SI o NO)
-    [FALTA]: (Si EVALUABLE es NO, indica brevemente qué le falta: Propuesta, Argumento o Evidencia. Si es SI, deja vacío)
-    [CONCEPTOS_IZQUIERDA]: (Número entero de conceptos usados de ${philosopherLeft.nombre}. Ej: 0)
-    [CONCEPTOS_DERECHA]: (Número entero de conceptos usados de ${philosopherRight.nombre}. Ej: 0)
+    PLANTILLA ESTRICTA DE RESPUESTA (NO agregues texto fuera de estas etiquetas):
+    [EVALUABLE]: SI
+    [FOCO_IZQUIERDA]: (Nombre del foco formal en rondas 4 y 5, o vacío en rondas 1-3)
+    [FOCO_DERECHA]: (Nombre del foco formal en rondas 4 y 5, o vacío en rondas 1-3)
+    [CONCEPTOS_IZQUIERDA]: (Número entero. Ej: 0)
+    [CONCEPTOS_DERECHA]: (Número entero. Ej: 0)
     [PUNTAJE_IZQUIERDA]: (Número del 0 al 100)
-    [IZQUIERDA]: (Respuesta/Interpelación/Mentoría de ${philosopherLeft.nombre}. Solo si es EVALUABLE)
+    [IZQUIERDA]: (Respuesta de ${philosopherLeft.nombre})
     [PUNTAJE_DERECHA]: (Número del 0 al 100)
-    [DERECHA]: (Respuesta/Interpelación/Mentoría de ${philosopherRight.nombre}. Solo si es EVALUABLE)
+    [DERECHA]: (Respuesta de ${philosopherRight.nombre})
   `;
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash', 
+      model: 'gemini-3.8-flash',
       contents: [
-        { 
-          role: 'user', 
-          parts: [{ text: `[CONTEXTO] ${contexto}\n[POSTURA INICIAL] ${reflexionInicial}\n[APUNTES DEL ESTUDIANTE DURANTE LA LECTURA] ${apuntesCombinados}\n[POSTURA ACTUAL DEL ESTUDIANTE] ${posturaActual}\n\nINSTRUCCIÓN CRÍTICA PARA LOS FILÓSOFOS: Revisen los "[APUNTES DEL ESTUDIANTE DURANTE LA LECTURA]". Tienen permiso para usar esos ejemplos personales o reflexiones previas del estudiante para armar sus respuestas. Usen esa información para alabarlo o para criticar contradicciones entre sus apuntes y su [POSTURA ACTUAL].\n\nGeneren su evaluación y réplica obligatoria.` }] 
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `[CONTEXTO]\n${contexto}\n\n[POSTURA INICIAL]\n${reflexionInicial}\n\n[APUNTES DEL ESTUDIANTE DURANTE LA LECTURA]\n${apuntesCombinados}\n\n[HISTORIAL DE RONDAS PREVIAS]\n${resumenHistorial}\n\n[POSTURA ACTUAL DEL ESTUDIANTE (RONDA ${turnoActual})]\n${posturaActual}\n\nGeneren su respuesta siguiendo estrictamente las reglas de la ronda #${turnoActual}.`
+            }
+          ]
         }
       ],
       config: {
-        systemInstruction: systemInstruction,
-        temperature: 0.7,
+        systemInstruction,
+        temperature: 0.7
       }
     });
 
     const textoIA = response.text || "";
-    
+
     const matchEvaluable = textoIA.match(/\[EVALUABLE\]:\s*(SI|NO)/i);
-    const matchFalta = textoIA.match(/\[FALTA\]:\s*(.*)/i);
+    const matchFocoIzq = textoIA.match(/\[FOCO_IZQUIERDA\]:\s*(.*)/i);
+    const matchFocoDer = textoIA.match(/\[FOCO_DERECHA\]:\s*(.*)/i);
     const matchConceptosIzq = textoIA.match(/\[CONCEPTOS_IZQUIERDA\]:\s*(\d+)/i);
     const matchConceptosDer = textoIA.match(/\[CONCEPTOS_DERECHA\]:\s*(\d+)/i);
     const matchScoreIzq = textoIA.match(/\[PUNTAJE_IZQUIERDA\][^0-9]*(\d+)/i);
     const matchScoreDer = textoIA.match(/\[PUNTAJE_DERECHA\][^0-9]*(\d+)/i);
-    
+
     const isEvaluable = matchEvaluable ? matchEvaluable[1].toUpperCase() === 'SI' : true;
-    const faltaMensaje = matchFalta ? matchFalta[1].trim() : "";
+    const leftFocus = matchFocoIzq ? matchFocoIzq[1].trim() : "";
+    const rightFocus = matchFocoDer ? matchFocoDer[1].trim() : "";
     const conceptosLeft = matchConceptosIzq ? parseInt(matchConceptosIzq[1], 10) : 0;
     const conceptosRight = matchConceptosDer ? parseInt(matchConceptosDer[1], 10) : 0;
-    
-    let leftScore = matchScoreIzq ? parseInt(matchScoreIzq[1], 10) : null;
-    let rightScore = matchScoreDer ? parseInt(matchScoreDer[1], 10) : null;
+
+    const leftScore = matchScoreIzq ? parseInt(matchScoreIzq[1], 10) : null;
+    const rightScore = matchScoreDer ? parseInt(matchScoreDer[1], 10) : null;
 
     let leftResponse = "";
     let rightResponse = "";
 
-    if (isEvaluable) {
-      const partesIzquierda = textoIA.split(/\[IZQUIERDA\][\s:]*/i);
-      if (partesIzquierda.length > 1) {
-        const corteDerecha = partesIzquierda[1].split(/\[PUNTAJE_DERECHA\]/i);
-        leftResponse = corteDerecha[0].trim();
-        
-        const restoDerecha = textoIA.split(/\[DERECHA\][\s:]*/i);
-        if (restoDerecha.length > 1) {
-          rightResponse = restoDerecha[1].trim();
-        }
-      } else {
-        leftResponse = textoIA; 
+    const partesIzquierda = textoIA.split(/\[IZQUIERDA\][\s:]*/i);
+    if (partesIzquierda.length > 1) {
+      const corteDerecha = partesIzquierda[1].split(/\[PUNTAJE_DERECHA\]/i);
+      leftResponse = corteDerecha[0].trim();
+
+      const restoDerecha = textoIA.split(/\[DERECHA\][\s:]*/i);
+      if (restoDerecha.length > 1) {
+        rightResponse = restoDerecha[1].trim();
       }
     } else {
-      leftScore = null;
-      rightScore = null;
-      leftResponse = `⚠️ Filtro de la Academia: Tu argumento está incompleto. Te falta desarrollar: ${faltaMensaje}. Reformula tu postura.`;
-      rightResponse = `⚠️ Filtro de la Academia: No puedo evaluar tu postura si no presentas la estructura completa (Propuesta, Argumentación y Evidencia).`;
+      leftResponse = textoIA;
     }
 
     leftResponse = leftResponse.replace(/\[PUNTAJE_.*\][^0-9]*\d+/ig, '').trim();
     rightResponse = rightResponse.replace(/\[PUNTAJE_.*\][^0-9]*\d+/ig, '').trim();
 
-    return { 
-      left: leftResponse, 
-      right: rightResponse, 
-      leftScore, 
+    return {
+      left: leftResponse,
+      right: rightResponse,
+      leftScore,
       rightScore,
+      leftFocus,
+      rightFocus,
       isEvaluable,
-      faltaMensaje,
+      faltaMensaje: "",
       conceptosLeft,
       conceptosRight
     };
-
   } catch (error) {
     console.error("Error al contactar a la API de Gemini (Debate):", error);
     throw error;
@@ -137,22 +236,113 @@ export async function debatirConFilosofos(
 }
 
 export async function profundizarArgumento(textoOriginal: string, filosofo: PhilosopherProfile) {
+  const fichaFilosofo = construirFichaFilosofo(filosofo);
+
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3.8-flash',
       contents: [
-        { 
-          role: 'user', 
-          parts: [{ text: `Actúa como ${filosofo.nombre}. Expande y explica con mayor profundidad académica el siguiente argumento que acabas de dar. Usa los conceptos técnicos de tu teoría y explícalos de forma clara y didáctica para un estudiante de secundaria:\n\n"${textoOriginal}"` }] 
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `${fichaFilosofo}\n\nActúa como ${filosofo.nombre} respetando tu TONO. Expande y explica con mayor profundidad académica el siguiente argumento que acabas de dar. Usa los conceptos técnicos de tu base filosófica y explícalos de forma clara y didáctica para un estudiante de secundaria:\n\n"${textoOriginal}"`
+            }
+          ]
         }
       ],
       config: { temperature: 0.7 }
     });
-    
+
     return response.text || "No se pudo profundizar en este argumento en este momento.";
-    
   } catch (error) {
     console.error("Error al contactar a la API (Profundizar):", error);
+    throw error;
+  }
+}
+
+export async function generarEntregableFinal(
+  tipo: TipoEntregable,
+  datos: {
+    tituloCapitulo: string;
+    reto: string;
+    reflexionInicial: string;
+    asaltos: string[];
+    historialDebate: { studentIdea: string; leftResponse: string; rightResponse: string }[];
+    conclusionFinal: string;
+  }
+) {
+  const resumenDebate = datos.historialDebate
+    .map(
+      (t, i) =>
+        `=== RONDA ${i + 1} ===\nINTERVENCIÓN DEL ESTUDIANTE:\n"${t.studentIdea}"\n(Interpelaciones recibidas en esta ronda -> Filósofo 1: "${t.leftResponse.slice(0, 220)}..." | Filósofo 2: "${t.rightResponse.slice(0, 220)}...")`
+    )
+    .join('\n\n');
+
+  const resumenAsaltos = datos.asaltos.length > 0
+    ? datos.asaltos.map((a, i) => `Post-it ${i + 1}: "${a}"`).join('\n')
+    : 'Sin post-its registrados.';
+
+  const instruccionFormato = tipo === 'oral'
+    ? `Tu misión NO es redactar una simple conclusión ni un resumen breve. Tu misión es RECONSTRUIR UN GUION COMPLETO DE EXPOSICIÓN ORAL (Protocolo de Oralidad) recuperando exhaustivamente todo el material argumentativo que el estudiante produjo a lo largo de sus intervenciones en el Ágora para que pueda comunicárselo con claridad y solidez a sus compañeros de curso.
+
+       Nota: La pregunta del capítulo y los dos post-its ya aparecen arriba en la ficha como problemas introductorios; enlázalos brevemente al abrir, pero concéntrate en rescatar todo lo que el estudiante desarrolló en el Ágora.
+
+       Estructura obligatoria (usa primera persona, tono natural y comunicativo para hablar frente al curso):
+
+1. MI POSTURA FRENTE AL PROBLEMA (Apertura)
+  - Formula con precisión la tesis definitiva que el estudiante fue decantando tras el debate.
+
+2. MIS ARGUMENTOS CENTRALES (El "por qué")
+- Recupera y desarrolla CADA argumento, razón, principio o distinción que el estudiante haya esgrimido en cualquiera de las rondas (1 a 6). No los mezcles en una sola frase genérica; preséntalos con claridad para que sus compañeros entiendan su línea de razonamiento.
+
+3. EVIDENCIAS, EJEMPLOS Y CASOS CONCRETOS
+- Rescata explícitamente todos los ejemplos, situaciones cotidianas, casos límite, datos o evidencias que el estudiante haya mencionado en el Ágora para respaldar su postura. (Si el estudiante dio pocos ejemplos, rescata el caso concreto que más se acerque a sus palabras sin inventar uno ajeno).
+
+4. CÓMO RESPONDÍ A LAS OBJECIONES Y LÍMITES
+- Recupera los contraargumentos o tensiones que enfrentó en el diálogo con los filósofos y muestra cómo el estudiante defendió, matizó o ajustó su propuesta (qué límites reconoció y qué mantuvo firme).
+
+5. CIERRE Y PREGUNTA PARA EL CURSO
+- Una síntesis breve de lo que quiere dejar instalado en la sala y una pregunta abierta directa para provocar la discusión con sus compañeros.
+
+       Reglas estrictas:
+- Prioriza la RIQUEZA Y FIDELIDAD al pensamiento real del estudiante por sobre la brevedad.
+- Mejora la cohesión, el orden lógico y la fluidez oral, pero PROHIBIDO inventar argumentos, ejemplos o datos que el estudiante no haya planteado en sus intervenciones.`
+    : `Genera un INFORME DE DESEMPEÑO Y ENSAYO REFLEXIVO formal (tono académico de educación media superior).
+       Estructura obligatoria:
+1. TÍTULO sugerido acorde a su tesis.
+2. INTRODUCCIÓN: Contextualización del dilema y exposición de su propuesta preconceptual.
+3. ANÁLISIS CRÍTICO DE LA LECTURA: Integración argumentada de sus post-its y la paradoja de la perspectiva que construyó.
+4. EVOLUCIÓN EN EL ÁGORA: Análisis de cómo su propuesta dialogó, resistió o se transformó frente a las objeciones de los filósofos.
+5. CONCLUSIÓN Y BALANCE DE DESEMPEÑO: Síntesis de su postura final y una breve valoración formativa de la solidez de su recorrido.`;
+
+  const prompt = `
+    Eres un editor y tutor de filosofía ayudando a un estudiante de enseñanza media a preparar su exposición oral frente a sus compañeros en el proyecto "Filosofía en la calle".
+    
+    DATOS DEL RECORRIDO DEL ESTUDIANTE:
+- Capítulo: ${datos.tituloCapitulo}
+- Pregunta/Reto: ${datos.reto}
+- Postura Preconceptual: ${datos.reflexionInicial}
+- Post-its de Lectura (Problemas introductorios): 
+    ${resumenAsaltos}
+- RECORRIDO COMPLETO EN EL ÁGORA (Mina este material en profundidad):
+    ${resumenDebate}
+- Notas adicionales del Estudiante: ${datos.conclusionFinal || 'Sin notas adicionales.'}
+
+    TAREA:
+    ${instruccionFormato}
+  `;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.8-flash',
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      config: { temperature: 0.5 }
+    });
+
+    return response.text || "No se pudo generar el documento final.";
+  } catch (error) {
+    console.error("Error al generar entregable final:", error);
     throw error;
   }
 }

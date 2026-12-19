@@ -1,123 +1,114 @@
-import React, { useState } from 'react';
-import { auth } from '../services/firebase';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
+import { useState, type FormEvent } from 'react';
+import { ingresarConNombreYClave, type UserProfile } from '../services/habitatService';
 
 interface LoginProps {
-  onLoginSuccess: () => void;
+  onAuthStart: () => void;
+  onAuthEnd: () => void;
+  onLoginSuccess: (perfil: UserProfile) => void;
 }
 
-export default function Login({ onLoginSuccess }: LoginProps) {
-  // Ahora guardamos un 'nombre' en lugar de un correo
-  const [nombre, setNombre] = useState('');
-  const [password, setPassword] = useState('');
-  const [isRegistering, setIsRegistering] = useState(false);
+export default function Login({ onAuthStart, onAuthEnd, onLoginSuccess }: LoginProps) {
+  const [identificador, setIdentificador] = useState('');
+  const [clave, setClave] = useState('');
+  const [mostrarClave, setMostrarClave] = useState(false);
+  const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    setIsLoading(true);
-
-    // AQUÍ ESTÁ LA MAGIA: 
-    // 1. Quitamos espacios extra a los lados (trim)
-    // 2. Lo pasamos todo a minúsculas (toLowerCase)
-    // 3. Quitamos los espacios entre nombre y apellido (replace)
-    // 4. Le agregamos el dominio ficticio
-    const correoGenerado = nombre.trim().toLowerCase().replace(/\s+/g, '') + '@clase.com';
+    setCargando(true);
+    onAuthStart();
 
     try {
-      if (isRegistering) {
-        await createUserWithEmailAndPassword(auth, correoGenerado, password);
-      } else {
-        await signInWithEmailAndPassword(auth, correoGenerado, password);
-      }
-      onLoginSuccess();
+      const perfil = await ingresarConNombreYClave(identificador, clave);
+      onLoginSuccess(perfil);
     } catch (err: unknown) {
-      console.error(err);
-      
-      // CORRECCIÓN ESLINT: Le damos un tipo seguro en lugar de "any"
-      const errorAuth = err as { code?: string };
-      
-      if (errorAuth.code === 'auth/invalid-credential' || errorAuth.code === 'auth/wrong-password') {
-        setError('Datos incorrectos. Revisa tu nombre y contraseña.');
-      } else if (errorAuth.code === 'auth/email-already-in-use') {
-        setError('Este nombre ya está registrado. Haz clic en "Entrar a mi cuenta".');
-      } else if (errorAuth.code === 'auth/weak-password') {
-        setError('La contraseña debe tener al menos 6 caracteres.');
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        setError('Nombre o clave incorrectos.');
       } else {
-        setError('Ocurrió un error de conexión al Ágora.');
+        setError(err instanceof Error ? err.message : 'No se pudo ingresar. Verifica tus datos.');
       }
+      onAuthEnd();
     } finally {
-      setIsLoading(false);
+      setCargando(false);
     }
   };
 
   return (
-    <div className="bg-white p-8 md:p-12 rounded-sm shadow-2xl border border-stone-200 w-[90%] max-w-md animate-fade-in-up">
-      <div className="text-center mb-8">
-        <span className="text-crimson font-sans text-xs tracking-widest uppercase mb-2 block">
-          Acceso al Ágora
-        </span>
-        <h2 className="font-display text-3xl text-ink">Filosofía en la Calle</h2>
-      </div>
+    <div className="w-full max-w-md px-4">
+      <div className="relative overflow-hidden rounded-2xl border border-white/25 bg-white/10 p-8 sm:p-10 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.65)] backdrop-blur-xl">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/60 to-transparent" />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <div>
-          <label className="block font-sans text-xs font-bold text-stone-500 uppercase tracking-wide mb-2">
-            Nombre y Apellido
-          </label>
-          <input
-            type="text"
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            placeholder="Ej: Juan Perez"
-            className="w-full px-4 py-3 bg-stone-50 border border-stone-300 rounded-sm focus:outline-none focus:border-crimson focus:ring-1 focus:ring-crimson font-serif text-ink"
-            required
-          />
+        <div className="text-center mb-8">
+          <span className="inline-block text-[10px] font-sans font-bold uppercase tracking-[0.28em] text-amber-200/90 mb-2">
+            Acceso al Ágora
+          </span>
+          <h1 className="font-display text-3xl text-white tracking-wide drop-shadow-sm">
+            Filosofía en la Calle
+          </h1>
+          <p className="font-serif text-sm text-white/75 mt-2 italic">
+            Ingresa con tu nombre y tu clave personal de acceso
+          </p>
         </div>
 
-        <div>
-          <label className="block font-sans text-xs font-bold text-stone-500 uppercase tracking-wide mb-2">
-            Contraseña
-          </label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Mínimo 6 caracteres"
-            className="w-full px-4 py-3 bg-stone-50 border border-stone-300 rounded-sm focus:outline-none focus:border-crimson focus:ring-1 focus:ring-crimson font-serif text-ink"
-            required
-            minLength={6}
-          />
-        </div>
-
-        {error && (
-          <div className="p-3 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm font-sans">
-            {error}
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div>
+            <label className="block text-[11px] font-sans font-semibold uppercase tracking-widest text-white/80 mb-2">
+              Nombre y Apellido
+            </label>
+            <input
+              type="text"
+              value={identificador}
+              onChange={(e) => setIdentificador(e.target.value)}
+              placeholder="Ej: Matías Rojas"
+              required
+              className="w-full rounded-xl border border-white/20 bg-white/15 px-4 py-3 text-sm text-white placeholder-white/50 backdrop-blur-md transition-all focus:border-amber-200/70 focus:bg-white/20 focus:outline-none focus:ring-2 focus:ring-amber-200/30"
+            />
           </div>
-        )}
 
-        <button
-          type="submit"
-          disabled={isLoading || nombre.trim().length === 0 || password.length < 6}
-          className="w-full bg-ink text-parchment py-4 font-sans uppercase tracking-widest text-xs hover:bg-stone-800 transition-colors rounded-sm disabled:opacity-50"
-        >
-          {isLoading ? 'Conectando...' : isRegistering ? 'Crear mi espacio' : 'Entrar a mi cuenta'}
-        </button>
-      </form>
+          <div>
+            <label className="block text-[11px] font-sans font-semibold uppercase tracking-widest text-white/80 mb-2">
+              Clave personal de acceso
+            </label>
+            <div className="relative">
+              <input
+                type={mostrarClave ? 'text' : 'password'}
+                value={clave}
+                onChange={(e) => setClave(e.target.value)}
+                placeholder="Ej: 3A-8X2P"
+                required
+                className="w-full rounded-xl border border-white/20 bg-white/15 px-4 py-3 pr-16 text-sm text-white placeholder-white/50 backdrop-blur-md transition-all focus:border-amber-200/70 focus:bg-white/20 focus:outline-none focus:ring-2 focus:ring-amber-200/30"
+              />
+              <button
+                type="button"
+                onClick={() => setMostrarClave((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-sans uppercase tracking-wider text-white/70 hover:text-white transition-colors"
+              >
+                {mostrarClave ? 'Ocultar' : 'Ver'}
+              </button>
+            </div>
+          </div>
 
-      <div className="mt-8 text-center">
-        <button
-          type="button"
-          onClick={() => {
-            setIsRegistering(!isRegistering);
-            setError('');
-          }}
-          className="text-stone-500 hover:text-crimson transition-colors font-sans text-xs uppercase tracking-widest"
-        >
-          {isRegistering ? 'Ya tengo una cuenta -> Entrar' : 'Soy estudiante nuevo -> Registrarme'}
-        </button>
+          {error && (
+            <div className="rounded-lg border border-red-300/40 bg-red-950/40 px-4 py-2.5 text-xs text-red-100 backdrop-blur-sm">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={cargando}
+            className="w-full rounded-xl border border-white/30 bg-crimson/85 py-3.5 font-sans text-xs font-bold uppercase tracking-[0.2em] text-white shadow-lg backdrop-blur-md transition-all hover:bg-crimson hover:shadow-crimson/30 active:scale-[0.99] disabled:opacity-50"
+          >
+            {cargando ? 'Verificando clave...' : 'Entrar al Ágora'}
+          </button>
+
+          <p className="text-center font-sans text-[11px] text-white/60 leading-relaxed pt-1">
+            No necesitas registrarte: tu progreso se guarda automáticamente en la nube con tu clave.
+          </p>
+        </form>
       </div>
     </div>
   );
