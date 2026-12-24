@@ -1,3 +1,4 @@
+// src/services/dbService.ts
 import {
   collection,
   addDoc,
@@ -30,8 +31,12 @@ export interface MensajeDebate {
   leftResponse: string;
   studentIdea: string;
   rightResponse: string;
+  leftDeepened?: string;
+  rightDeepened?: string;
   leftScore?: number | null;
   rightScore?: number | null;
+  leftFocus?: string;
+  rightFocus?: string;
 }
 
 export interface SesionDebate {
@@ -89,10 +94,15 @@ export const obtenerMisDebates = async () => {
   if (!usuarioActual) throw new Error('Debes iniciar sesión para ver tus debates.');
 
   try {
-    const q = query(collection(db, `usuarios/${usuarioActual.uid}/debates`), orderBy('fechaCreacion', 'desc'));
+    const q = query(
+      collection(db, `usuarios/${usuarioActual.uid}/debates`),
+      orderBy('fechaCreacion', 'desc')
+    );
     const querySnapshot = await getDocs(q);
     const debates: DebateGuardado[] = [];
-    querySnapshot.forEach((documento) => debates.push({ id: documento.id, ...documento.data() } as DebateGuardado));
+    querySnapshot.forEach((documento) =>
+      debates.push({ id: documento.id, ...documento.data() } as DebateGuardado)
+    );
     return debates;
   } catch (error) {
     console.error('Error obteniendo debates:', error);
@@ -107,7 +117,11 @@ export const guardarBorradorEnNube = async (estado: Borrador) => {
     const refBorrador = doc(db, `usuarios/${usuarioActual.uid}/borradores/borrador_activo`);
     const estadoLimpio = JSON.parse(JSON.stringify(estado));
 
-    await setDoc(refBorrador, { ...estadoLimpio, ultimaActualizacion: serverTimestamp() }, { merge: true });
+    await setDoc(
+      refBorrador,
+      { ...estadoLimpio, ultimaActualizacion: serverTimestamp() },
+      { merge: true }
+    );
   } catch (error) {
     console.error('Error autoguardando:', error);
   }

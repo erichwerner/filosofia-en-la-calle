@@ -1,3 +1,4 @@
+// src/services/geminiService.ts
 import { GoogleGenAI } from "@google/genai";
 import { obtenerBaseFilosofo } from "../filosofos";
 
@@ -6,6 +7,10 @@ export interface PhilosopherProfile {
   nombre: string;
   avatar?: string;
   color?: string;
+  ficha?: string;
+  matizCapitulo?: string;
+  objectPosition?: string;
+  playbackRate?: number;
 }
 
 export interface TurnoHistorial {
@@ -22,8 +27,12 @@ const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 
 function construirFichaFilosofo(filosofo: PhilosopherProfile): string {
   const base = obtenerBaseFilosofo(filosofo.id);
+  const bloqueMatiz = filosofo.matizCapitulo
+    ? `\nMATIZ DEL CAPÍTULO ACTIVO (OBLIGATORIO): ${filosofo.matizCapitulo}`
+    : '';
+
   if (!base) {
-    return `FILÓSOFO: ${filosofo.nombre} (usa su marco filosófico clásico).`;
+    return `FILÓSOFO: ${filosofo.nombre} (usa su marco filosófico clásico).${bloqueMatiz}`.trim();
   }
 
   const listaConceptos = Object.entries(base.conceptos)
@@ -32,12 +41,35 @@ function construirFichaFilosofo(filosofo: PhilosopherProfile): string {
 
   const listaCitas = base.citas_textuales.map((c) => `  * "${c}"`).join('\n');
 
+  const bloqueLimites =
+    base.limites_doctrinales && base.limites_doctrinales.length > 0
+      ? `\nLÍMITES DOCTRINALES (PROHIBICIONES ESTRICTAS):\n${base.limites_doctrinales
+          .map((l) => `- ${l}`)
+          .join('\n')}`
+      : '';
+
+  const bloqueNucleos =
+    base.nucleos_conceptuales && base.nucleos_conceptuales.length > 0
+      ? `\nNÚCLEOS CONCEPTUALES OPERATIVOS (USA ESTAS CONSTELACIONES PARA RAZONAR EN CONTEXTO):\n${base.nucleos_conceptuales
+          .map(
+            (n, i) => `
+${i + 1}. EJE: ${n.eje}
+- Sentido estricto: ${n.sentido_estricto}
+- NO confundir con: ${n.no_confundir_con}
+- Conceptos que convoca obligatoriamente: ${n.convoca_a.map((c) => c.replace(/_/g, ' ')).join(', ')}
+- Cómo opera en el caso del estudiante: ${n.operacion_en_contexto}`
+          )
+          .join('\n')}`
+      : '';
+
   return `
 === BASE FILOSÓFICA DE ${base.nombre.toUpperCase()} ===
 TONO: ${base.tono}
-REGLAS DIALÉCTICAS: ${base.reglas_dialecticas}
+REGLAS DIALÉCTICAS: ${base.reglas_dialecticas}${bloqueMatiz}${bloqueLimites}${bloqueNucleos}
+
 CITAS TEXTUALES DE REFERENCIA:
 ${listaCitas}
+
 CONCEPTOS TÉCNICOS PERMITIDOS PARA INTERPELAR Y AUDITAR:
 ${listaConceptos}
 `.trim();
@@ -84,11 +116,33 @@ export async function debatirConFilosofos(
 
   let instruccionRonda: string;
 
-  if (turnoActual <= 3) {
+  if (turnoActual === 1) {
     instruccionRonda = `
-    FASE ACTUAL: RONDAS 1 A 3 (DEBATE DE CONTENIDO)
-- Rol: Cada filósofo defiende estrictamente su propia teoría siguiendo al pie de la letra su TONO y sus REGLAS DIALÉCTICAS definidas en las BASES FILOSÓFICAS OBLIGATORIAS.
-- Acción: Interpela el CONTENIDO de lo que propone el estudiante usando explícitamente los CONCEPTOS TÉCNICOS y, cuando sea pertinente, alguna de las CITAS TEXTUALES de tu base filosófica. No respondas de forma genérica.
+    FASE ACTUAL: RONDA 1 (APERTURA CON CRÍTICA CRUZADA + FIDELIDAD DOCTRINAL ESTRICTA)
+- Rol: Cada filósofo piensa y responde DESDE su sistema filosófico, siguiendo al pie de la letra su TONO, sus REGLAS DIALÉCTICAS, su MATIZ DEL CAPÍTULO ACTIVO (si aplica) y sus LÍMITES DOCTRINALES.
+- Protocolo de razonamiento obligatorio (aplícalo antes de redactar cada intervención):
+  1) Identifica el núcleo concreto de lo que propone el estudiante en su caso o postura actual.
+  2) Si tu base incluye NÚCLEOS CONCEPTUALES OPERATIVOS, elige el núcleo que mejor ilumine o tensione esa propuesta.
+  3) Mantén intacto el "Sentido estricto" de los conceptos y evita caer en los errores de "NO confundir con" ni en los LÍMITES DOCTRINALES.
+  4) Articula en tu razonamiento el concepto eje junto con al menos 1 concepto que convoca (en su sentido preciso), aplicándolos directamente al caso del estudiante. Sin definiciones enciclopédicas ni rodeos.
+  5) CRÍTICA AL CONTENDEDOR (OBLIGATORIA SOLO EN RONDA 1): Además de interpelar al estudiante, cierra con una frase breve (1–2 líneas, dentro del límite total de 90–140 palabras) criticando el límite doctrinal o el punto ciego del filósofo contendor:
+     - ${philosopherLeft.nombre} critica a ${philosopherRight.nombre}.
+     - ${philosopherRight.nombre} critica a ${philosopherLeft.nombre}.
+  6) Si encaja con naturalidad, integra una cita breve de tu base.
+- Puntaje: [PUNTAJE] mide la FIDELIDAD TEÓRICA (nivel de acuerdo con tu doctrina).
+- [FOCO_IZQUIERDA] y [FOCO_DERECHA]: déjalos vacíos.
+    `;
+  } else if (turnoActual <= 3) {
+    instruccionRonda = `
+    FASE ACTUAL: RONDAS 2 Y 3 (DEBATE DE CONTENIDO CON FIDELIDAD DOCTRINAL ESTRICTA)
+- Rol: Cada filósofo piensa y responde DESDE su sistema filosófico, siguiendo al pie de la letra su TONO, sus REGLAS DIALÉCTICAS, su MATIZ DEL CAPÍTULO ACTIVO (si aplica) y sus LÍMITES DOCTRINALES.
+- NO incluyas crítica ni réplica dirigida al filósofo contendor; concéntrate exclusivamente en el análisis y la interpelación al estudiante.
+- Protocolo de razonamiento obligatorio (aplícalo antes de redactar cada intervención):
+  1) Identifica el núcleo concreto de lo que propone el estudiante en su caso o postura actual.
+  2) Si tu base incluye NÚCLEOS CONCEPTUALES OPERATIVOS, elige el núcleo que mejor ilumine o tensione esa propuesta.
+  3) Mantén intacto el "Sentido estricto" de los conceptos y evita caer en los errores de "NO confundir con" ni en los LÍMITES DOCTRINALES.
+  4) Articula en tu razonamiento el concepto eje junto con al menos 1 concepto que convoca (en su sentido preciso), aplicándolos directamente al caso del estudiante. Sin definiciones enciclopédicas ni rodeos.
+  5) Si encaja con naturalidad, integra una cita breve de tu base.
 - Puntaje: [PUNTAJE] mide la FIDELIDAD TEÓRICA (nivel de acuerdo con tu doctrina).
 - [FOCO_IZQUIERDA] y [FOCO_DERECHA]: déjalos vacíos.
     `;
@@ -141,6 +195,10 @@ export async function debatirConFilosofos(
 
     ESTAMOS EN LA RONDA DE DEBATE #${turnoActual}.
 
+    EXTENSIÓN Y RITMO (OBLIGATORIO):
+- Cada interpelación ([IZQUIERDA] y [DERECHA]) debe ser breve, directa y afilada: 2 a 3 párrafos cortos (aprox. 90–140 palabras), sin saludos, preámbulos ni relleno.
+- Deja el desarrollo exhaustivo para la opción desplegable de profundización del estudiante.
+
     ${instruccionRonda}
 
     ${bloqueBases}
@@ -175,7 +233,7 @@ export async function debatirConFilosofos(
       ],
       config: {
         systemInstruction,
-        temperature: 0.7
+        temperature: turnoActual <= 3 ? 0.45 : 0.7
       }
     });
 
@@ -246,12 +304,12 @@ export async function profundizarArgumento(textoOriginal: string, filosofo: Phil
           role: 'user',
           parts: [
             {
-              text: `${fichaFilosofo}\n\nActúa como ${filosofo.nombre} respetando tu TONO. Expande y explica con mayor profundidad académica el siguiente argumento que acabas de dar. Usa los conceptos técnicos de tu base filosófica y explícalos de forma clara y didáctica para un estudiante de secundaria:\n\n"${textoOriginal}"`
+              text: `${fichaFilosofo}\n\nActúa como ${filosofo.nombre} respetando tu TONO, tu MATIZ DEL CAPÍTULO ACTIVO (si aplica) y tus LÍMITES DOCTRINALES. Expande y explica con mayor profundidad académica el siguiente argumento que acabas de dar. Articula los conceptos técnicos de tus núcleos conceptuales en su sentido estricto y explícalos de forma clara y didáctica para un estudiante de secundaria:\n\n"${textoOriginal}"`
             }
           ]
         }
       ],
-      config: { temperature: 0.7 }
+      config: { temperature: 0.5 }
     });
 
     return response.text || "No se pudo profundizar en este argumento en este momento.";

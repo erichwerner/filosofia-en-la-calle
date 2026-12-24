@@ -1,12 +1,15 @@
 // src/components/agora/ChatAgora.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { PhilosopherProfile } from '../../services/geminiService';
+import type { PerfilAgora } from '../../filosofos';
 
 export interface DebateMessage {
   id: string;
   leftResponse: string;
   studentIdea: string;
   rightResponse: string;
+  leftDeepened?: string;
+  rightDeepened?: string;
   leftScore?: number | null;
   rightScore?: number | null;
   leftFocus?: string;
@@ -15,8 +18,8 @@ export interface DebateMessage {
 
 interface ChatAgoraProps {
   debateTurns: DebateMessage[];
-  philosopherLeft: PhilosopherProfile;
-  philosopherRight: PhilosopherProfile;
+  philosopherLeft: PerfilAgora;
+  philosopherRight: PerfilAgora;
   deepeningId: string | null;
   handleProfundizar: (
     turnId: string,
@@ -32,11 +35,35 @@ function AvatarFilosofo({
   philosopher,
   isSpeaking
 }: {
-  philosopher: PhilosopherProfile;
+  philosopher: PerfilAgora;
   isSpeaking: boolean;
 }) {
   const [mostrarExpresionAlt, setMostrarExpresionAlt] = useState(false);
-  const [videoDisponible, setVideoDisponible] = useState(true);
+  const [videoConError, setVideoConError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const esVideoDirecto = philosopher.avatar ? /\.mp4$/i.test(philosopher.avatar) : false;
+  const rutaVideo = philosopher.avatar
+    ? esVideoDirecto
+      ? philosopher.avatar
+      : philosopher.avatar.replace(/\.(png|jpg|jpeg|webp)$/i, '.mp4')
+    : '';
+  const rutaImagen = philosopher.avatar
+    ? esVideoDirecto
+      ? philosopher.avatar.replace(/\.mp4$/i, '.png')
+      : philosopher.avatar
+    : '';
+  const rutaAlt = rutaImagen ? rutaImagen.replace(/\.(png|jpg|jpeg|webp)$/i, '-alt.$1') : '';
+
+  const videoDisponible = Boolean(rutaVideo) && videoConError !== rutaVideo;
+  const velocidad = philosopher.playbackRate ?? 1;
+  const encuadre = philosopher.objectPosition ?? '50% 20%';
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !videoDisponible) return;
+    el.playbackRate = velocidad;
+  }, [rutaVideo, videoDisponible, velocidad]);
 
   useEffect(() => {
     let tReset: ReturnType<typeof setTimeout> | undefined;
@@ -74,9 +101,6 @@ function AvatarFilosofo({
     );
   }
 
-  const rutaAlt = philosopher.avatar.replace(/\.(png|jpg|jpeg|webp)$/i, '-alt.$1');
-  const rutaVideo = philosopher.avatar.replace(/\.(png|jpg|jpeg|webp)$/i, '.mp4');
-
   return (
     <div
       onMouseEnter={() => setMostrarExpresionAlt(true)}
@@ -85,19 +109,30 @@ function AvatarFilosofo({
     >
       {videoDisponible ? (
         <video
+          ref={videoRef}
+          key={rutaVideo}
           src={rutaVideo}
-          poster={philosopher.avatar}
+          poster={esVideoDirecto ? undefined : rutaImagen}
           autoPlay
           loop
           muted
           playsInline
-          onError={() => setVideoDisponible(false)}
-          className="absolute inset-0 w-full h-full object-cover object-[50%_20%] scale-110"
+          onLoadedMetadata={() => {
+            if (videoRef.current) {
+              videoRef.current.playbackRate = velocidad;
+            }
+          }}
+          onError={() => {
+            console.error(`[ÁGORA] Fallo al cargar video: ${rutaVideo}`);
+            setVideoConError(rutaVideo);
+          }}
+          style={{ objectPosition: encuadre }}
+          className="absolute inset-0 w-full h-full object-cover scale-110"
         />
       ) : (
         <>
           <img
-            src={philosopher.avatar}
+            src={rutaImagen}
             alt={philosopher.nombre}
             className="absolute inset-0 w-full h-full object-cover object-top"
           />
@@ -130,11 +165,28 @@ export default function ChatAgora({
   handleEliminarTurno
 }: ChatAgoraProps) {
   const [expandedTurns, setExpandedTurns] = useState<Record<string, boolean>>({});
+  const [openDeepening, setOpenDeepening] = useState<Record<string, boolean>>({});
 
   if (debateTurns.length === 0) return null;
 
   const toggleTurn = (id: string) => {
     setExpandedTurns((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleOrLoadDeepening = (
+    turnId: string,
+    side: 'left' | 'right',
+    textoBase: string,
+    filosofo: PerfilAgora,
+    existingText?: string
+  ) => {
+    const key = `${turnId}-${side}`;
+    if (existingText) {
+      setOpenDeepening((prev) => ({ ...prev, [key]: !prev[key] }));
+      return;
+    }
+    setOpenDeepening((prev) => ({ ...prev, [key]: true }));
+    handleProfundizar(turnId, side, textoBase, filosofo);
   };
 
   const getEtiquetaFase = (roundNumber: number) => {
@@ -159,12 +211,19 @@ export default function ChatAgora({
         const tituloRonda = getTituloRonda(roundNumber);
         const esEvaluacionFinal = roundNumber >= 6;
 
-        const isExpanded = expandedTurns[turn.id] !== undefined ? expandedTurns[turn.id] : isLatest;
+        const isExpanded =
+          expandedTurns[turn.id] !== undefined ? expandedTurns[turn.id] : isLatest;
+
+        const leftKey = `${turn.id}-left`;
+        const rightKey = `${turn.id}-right`;
+        const isLeftDeepOpen = Boolean(turn.leftDeepened) && openDeepening[leftKey] !== false;
+        const isRightDeepOpen = Boolean(turn.rightDeepened) && openDeepening[rightKey] !== false;
 
         if (!isExpanded) {
           return (
             <div key={turn.id} className="relative w-full">
               <button
+                type="button"
                 onClick={() => toggleTurn(turn.id)}
                 className="w-full bg-stone-100 border border-stone-300 hover:border-stone-400 p-4 rounded-sm flex items-center justify-between transition-colors shadow-sm"
               >
@@ -190,7 +249,12 @@ export default function ChatAgora({
                   viewBox="0 0 24 24"
                   stroke="currentColor"
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M19 9l-7 7-7-7"
+                  />
                 </svg>
               </button>
             </div>
@@ -213,23 +277,40 @@ export default function ChatAgora({
 
               {/* Botón contraer */}
               <button
+                type="button"
                 onClick={() => toggleTurn(turn.id)}
                 className="text-stone-400 hover:text-ink transition-colors"
                 title="Minimizar ronda"
               >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                <svg
+                  className="w-3.5 h-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M5 15l7-7 7 7"
+                  />
                 </svg>
               </button>
 
               {/* Botón de eliminar turno */}
               {isLatest && !isLoading && roundNumber > 1 && (
                 <button
+                  type="button"
                   onClick={() => handleEliminarTurno(turn.id)}
                   className="text-stone-400 hover:text-crimson transition-colors flex items-center justify-center ml-2 border-l border-stone-300 pl-3"
                   title="Eliminar este turno y volver a intentarlo"
                 >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    className="w-3.5 h-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -246,8 +327,12 @@ export default function ChatAgora({
               <div className="hidden lg:block absolute left-1/2 top-0 bottom-0 w-px bg-stone-300/50 -translate-x-1/2 z-0" />
 
               {/* POSTURA FILÓSOFO IZQUIERDA */}
-              <div className={`flex-1 flex flex-col z-10 ${isLoading ? 'opacity-50 animate-pulse' : 'animate-slide-in-left'}`}>
-                <div className="bg-white border border-stone-200 shadow-md rounded-sm p-5 lg:p-6 relative h-full group">
+              <div
+                className={`flex-1 flex flex-col z-10 ${
+                  isLoading ? 'opacity-50 animate-pulse' : 'animate-slide-in-left'
+                }`}
+              >
+                <div className="bg-white border border-stone-200 shadow-md rounded-sm p-5 lg:p-6 relative h-full group flex flex-col">
                   <div className="flex items-center gap-3 mb-4">
                     <AvatarFilosofo
                       philosopher={philosopherLeft}
@@ -257,9 +342,15 @@ export default function ChatAgora({
                       <h4 className="font-display font-medium text-base lg:text-lg text-ink leading-none">
                         {philosopherLeft.nombre}
                       </h4>
-                      <p className="text-[9px] uppercase tracking-widest font-sans text-stone-400 mt-1">
-                        {etiquetaFase}
-                      </p>
+                      {philosopherLeft.ficha ? (
+                        <p className="font-serif italic text-[11px] text-stone-500 mt-1 leading-snug">
+                          {philosopherLeft.ficha}
+                        </p>
+                      ) : (
+                        <p className="text-[9px] uppercase tracking-widest font-sans text-stone-400 mt-1">
+                          {etiquetaFase}
+                        </p>
+                      )}
                     </div>
 
                     {/* Score Izquierda */}
@@ -268,7 +359,10 @@ export default function ChatAgora({
                         className="ml-auto flex items-center justify-center w-8 h-8 rounded-full border-2 bg-stone-50"
                         style={{ borderColor: philosopherLeft.color || '#9e1b32' }}
                       >
-                        <span className="font-sans font-bold text-[10px]" style={{ color: philosopherLeft.color || '#9e1b32' }}>
+                        <span
+                          className="font-sans font-bold text-[10px]"
+                          style={{ color: philosopherLeft.color || '#9e1b32' }}
+                        >
                           {turn.leftScore}%
                         </span>
                       </div>
@@ -277,7 +371,7 @@ export default function ChatAgora({
 
                   {turn.leftFocus && roundNumber >= 4 && !isLoading && (
                     <div
-                      className={`mb-3 inline-block px-2.5 py-1 rounded-sm text-[10px] font-sans font-bold uppercase tracking-wider border ${
+                      className={`mb-3 inline-block px-2.5 py-1 rounded-sm text-[10px] font-sans font-bold uppercase tracking-wider border w-fit ${
                         esEvaluacionFinal
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                           : 'bg-amber-50 text-amber-800 border-amber-200'
@@ -291,24 +385,46 @@ export default function ChatAgora({
                     {turn.leftResponse}
                   </div>
 
-                  {!isLoading &&
-                    !turn.leftResponse.includes('[Versión Profunda]') &&
-                    !turn.leftResponse.includes('⚠️ Filtro') && (
+                  {!isLoading && !turn.leftResponse.includes('⚠️ Filtro') && (
+                    <div className="mt-4 flex flex-col items-start gap-2">
                       <button
-                        onClick={() => handleProfundizar(turn.id, 'left', turn.leftResponse, philosopherLeft)}
-                        disabled={deepeningId !== null}
-                        className="mt-4 text-[9px] uppercase tracking-widest font-sans font-bold text-stone-400 hover:text-ink transition-colors underline decoration-stone-300 underline-offset-4 disabled:opacity-30 flex items-center gap-1"
+                        type="button"
+                        onClick={() =>
+                          toggleOrLoadDeepening(
+                            turn.id,
+                            'left',
+                            turn.leftResponse,
+                            philosopherLeft,
+                            turn.leftDeepened
+                          )
+                        }
+                        disabled={deepeningId === leftKey}
+                        className="text-[9px] uppercase tracking-widest font-sans font-bold text-stone-500 hover:text-ink transition-colors underline decoration-stone-300 underline-offset-4 disabled:opacity-40 flex items-center gap-1.5"
                       >
-                        {deepeningId === `${turn.id}-left` ? (
+                        {deepeningId === leftKey ? (
                           <>
-                            <span className="animate-spin inline-block w-3 h-3 border-2 border-current border-t-transparent rounded-full mr-1" />{' '}
+                            <span className="animate-spin inline-block w-3 h-3 border-2 border-current border-t-transparent rounded-full" />
                             Profundizando...
                           </>
+                        ) : turn.leftDeepened ? (
+                          isLeftDeepOpen
+                            ? 'Contraer profundización'
+                            : 'Desplegar profundización'
                         ) : (
-                          'Profundizar Argumento'
+                          'Profundizar argumento'
                         )}
                       </button>
-                    )}
+
+                      {isLeftDeepOpen && turn.leftDeepened && (
+                        <div className="w-full bg-amber-50/70 border border-amber-200/80 rounded-sm p-3.5 text-[12.5px] font-serif text-stone-700 leading-relaxed whitespace-pre-wrap">
+                          <span className="block text-[9px] font-sans font-bold uppercase tracking-widest text-amber-900/80 mb-1">
+                            Nota de profundización
+                          </span>
+                          {turn.leftDeepened}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -335,8 +451,12 @@ export default function ChatAgora({
               </div>
 
               {/* POSTURA FILÓSOFO DERECHA */}
-              <div className={`flex-1 flex flex-col z-10 ${isLoading ? 'opacity-50 animate-pulse' : 'animate-slide-in-right'}`}>
-                <div className="bg-white border border-stone-200 shadow-md rounded-sm p-5 lg:p-6 relative h-full group">
+              <div
+                className={`flex-1 flex flex-col z-10 ${
+                  isLoading ? 'opacity-50 animate-pulse' : 'animate-slide-in-right'
+                }`}
+              >
+                <div className="bg-white border border-stone-200 shadow-md rounded-sm p-5 lg:p-6 relative h-full group flex flex-col">
                   <div className="flex flex-row-reverse items-center gap-3 mb-4">
                     <AvatarFilosofo
                       philosopher={philosopherRight}
@@ -346,9 +466,15 @@ export default function ChatAgora({
                       <h4 className="font-display font-medium text-base lg:text-lg text-ink leading-none">
                         {philosopherRight.nombre}
                       </h4>
-                      <p className="text-[9px] uppercase tracking-widest font-sans text-stone-400 mt-1">
-                        {etiquetaFase}
-                      </p>
+                      {philosopherRight.ficha ? (
+                        <p className="font-serif italic text-[11px] text-stone-500 mt-1 leading-snug">
+                          {philosopherRight.ficha}
+                        </p>
+                      ) : (
+                        <p className="text-[9px] uppercase tracking-widest font-sans text-stone-400 mt-1">
+                          {etiquetaFase}
+                        </p>
+                      )}
                     </div>
 
                     {/* Score Derecha */}
@@ -357,7 +483,10 @@ export default function ChatAgora({
                         className="mr-auto flex items-center justify-center w-8 h-8 rounded-full border-2 bg-stone-50"
                         style={{ borderColor: philosopherRight.color || '#9e1b32' }}
                       >
-                        <span className="font-sans font-bold text-[10px]" style={{ color: philosopherRight.color || '#9e1b32' }}>
+                        <span
+                          className="font-sans font-bold text-[10px]"
+                          style={{ color: philosopherRight.color || '#9e1b32' }}
+                        >
                           {turn.rightScore}%
                         </span>
                       </div>
@@ -382,26 +511,46 @@ export default function ChatAgora({
                     {turn.rightResponse}
                   </div>
 
-                  {!isLoading &&
-                    !turn.rightResponse.includes('[Versión Profunda]') &&
-                    !turn.rightResponse.includes('⚠️ Filtro') && (
-                      <div className="flex justify-end">
-                        <button
-                          onClick={() => handleProfundizar(turn.id, 'right', turn.rightResponse, philosopherRight)}
-                          disabled={deepeningId !== null}
-                          className="mt-4 text-[9px] uppercase tracking-widest font-sans font-bold text-stone-400 hover:text-ink transition-colors underline decoration-stone-300 underline-offset-4 disabled:opacity-30 flex items-center gap-1 text-right"
-                        >
-                          {deepeningId === `${turn.id}-right` ? (
-                            <>
-                              <span className="animate-spin inline-block w-3 h-3 border-2 border-current border-t-transparent rounded-full mr-1" />{' '}
-                              Profundizando...
-                            </>
-                          ) : (
-                            'Profundizar Argumento'
-                          )}
-                        </button>
-                      </div>
-                    )}
+                  {!isLoading && !turn.rightResponse.includes('⚠️ Filtro') && (
+                    <div className="mt-4 flex flex-col items-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          toggleOrLoadDeepening(
+                            turn.id,
+                            'right',
+                            turn.rightResponse,
+                            philosopherRight,
+                            turn.rightDeepened
+                          )
+                        }
+                        disabled={deepeningId === rightKey}
+                        className="text-[9px] uppercase tracking-widest font-sans font-bold text-stone-500 hover:text-ink transition-colors underline decoration-stone-300 underline-offset-4 disabled:opacity-40 flex items-center gap-1.5"
+                      >
+                        {deepeningId === rightKey ? (
+                          <>
+                            <span className="animate-spin inline-block w-3 h-3 border-2 border-current border-t-transparent rounded-full" />
+                            Profundizando...
+                          </>
+                        ) : turn.rightDeepened ? (
+                          isRightDeepOpen
+                            ? 'Contraer profundización'
+                            : 'Desplegar profundización'
+                        ) : (
+                          'Profundizar argumento'
+                        )}
+                      </button>
+
+                      {isRightDeepOpen && turn.rightDeepened && (
+                        <div className="w-full bg-amber-50/70 border border-amber-200/80 rounded-sm p-3.5 text-[12.5px] font-serif text-stone-700 leading-relaxed whitespace-pre-wrap text-left">
+                          <span className="block text-[9px] font-sans font-bold uppercase tracking-widest text-amber-900/80 mb-1">
+                            Nota de profundización
+                          </span>
+                          {turn.rightDeepened}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

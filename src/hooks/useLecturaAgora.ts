@@ -1,7 +1,12 @@
+// src/hooks/useLecturaAgora.ts
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { useAppStore } from '../store';
 import { CHAPTER_NODES, cargarTextoCapitulo } from '../data/chapters';
-import { debatirConFilosofos, profundizarArgumento, type PhilosopherProfile } from '../services/geminiService';
+import {
+  debatirConFilosofos,
+  profundizarArgumento,
+  type PhilosopherProfile
+} from '../services/geminiService';
 import { obtenerParejaCapitulo } from '../filosofos';
 import {
   guardarDebateEnNube,
@@ -33,8 +38,12 @@ export function useLecturaAgora({
   const setSessionName = useAppStore((state) => state.setSessionName);
 
   const borradorCorresponde =
-    borradorInicial && borradorInicial.selectedChapterId === capituloActual.id ? borradorInicial : null;
-  const tieneTurnosGuardados = Boolean(borradorCorresponde?.turnos && borradorCorresponde.turnos.length > 0);
+    borradorInicial && borradorInicial.selectedChapterId === capituloActual.id
+      ? borradorInicial
+      : null;
+  const tieneTurnosGuardados = Boolean(
+    borradorCorresponde?.turnos && borradorCorresponde.turnos.length > 0
+  );
   const notasIniciales = borradorCorresponde?.savedNotes || [];
 
   const [textoCargado, setTextoCargado] = useState<string>('');
@@ -47,14 +56,20 @@ export function useLecturaAgora({
   const [isThinking, setIsThinking] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [referenciaAbierta, setReferenciaAbierta] = useState<TerminoGlosario | null>(null);
-  const [hasInitializedDebate, setHasInitializedDebate] = useState<boolean>(() => tieneTurnosGuardados);
+  const [hasInitializedDebate, setHasInitializedDebate] = useState<boolean>(
+    () => tieneTurnosGuardados
+  );
   const [debateTurns, setDebateTurns] = useState<DebateMessage[]>(() =>
     tieneTurnosGuardados && borradorCorresponde ? borradorCorresponde.turnos : []
   );
   const [deepeningId, setDeepeningId] = useState<string | null>(null);
 
-  const [isClosing, setIsClosing] = useState<boolean>(() => Boolean(borradorCorresponde?.isClosing));
-  const [finalConclusion, setFinalConclusion] = useState<string>(() => borradorCorresponde?.conclusion || '');
+  const [isClosing, setIsClosing] = useState<boolean>(() =>
+    Boolean(borradorCorresponde?.isClosing)
+  );
+  const [finalConclusion, setFinalConclusion] = useState<string>(
+    () => borradorCorresponde?.conclusion || ''
+  );
 
   const [savedNotes, setSavedNotes] = useState<string[]>(() => notasIniciales);
   const [isCheckpoint1Passed, setIsCheckpoint1Passed] = useState<boolean>(() =>
@@ -68,8 +83,46 @@ export function useLecturaAgora({
   const [activeModal, setActiveModal] = useState<1 | 2 | null>(null);
 
   const isFirstRender = useRef(true);
+  const capituloAnteriorIdRef = useRef<string>(capituloActual.id);
 
-  const { left: philosopherLeft, right: philosopherRight } = obtenerParejaCapitulo(capituloActual.id);
+  const { left: philosopherLeft, right: philosopherRight } = obtenerParejaCapitulo(
+    capituloActual.id,
+    {
+      contextoCapitulo: capituloActual.title,
+      retoCapitulo: capituloActual.challenge
+    }
+  );
+
+  // Resincronizar estado local si cambia el capítulo o el borrador inicial correspondiente
+  useEffect(() => {
+    if (capituloAnteriorIdRef.current === capituloActual.id) return;
+    capituloAnteriorIdRef.current = capituloActual.id;
+
+    const nuevoBorrador =
+      borradorInicial && borradorInicial.selectedChapterId === capituloActual.id
+        ? borradorInicial
+        : null;
+    const nuevosTurnos = nuevoBorrador?.turnos || [];
+    const nuevasNotas = nuevoBorrador?.savedNotes || [];
+    const hayTurnos = nuevosTurnos.length > 0;
+
+    setTextoCargado('');
+    setShowChat(hayTurnos ? true : Boolean(nuevoBorrador?.showChat));
+    setInputValue('');
+    setIsThinking(false);
+    setDeepeningId(null);
+    setHasInitializedDebate(hayTurnos);
+    setDebateTurns(nuevosTurnos);
+    setIsClosing(Boolean(nuevoBorrador?.isClosing));
+    setFinalConclusion(nuevoBorrador?.conclusion || '');
+    setSavedNotes(nuevasNotas);
+    setCheckpoint1Text(nuevasNotas[0] || '');
+    setCheckpoint2Text(nuevasNotas[1] || '');
+    setIsCheckpoint1Passed(hayTurnos || Boolean(nuevasNotas[0]?.trim()));
+    setIsCheckpoint2Passed(hayTurnos || Boolean(nuevasNotas[1]?.trim()));
+    setActiveModal(null);
+    isFirstRender.current = true;
+  }, [capituloActual.id, borradorInicial]);
 
   // Carga dinámica del texto del capítulo
   useEffect(() => {
@@ -93,7 +146,7 @@ export function useLecturaAgora({
 
     const turnosValidos = debateTurns.filter((t) => t.id !== 'loading-initial');
 
-    guardarBorradorEnNube({
+    void guardarBorradorEnNube({
       stage: 'leer',
       selectedChapterId: capituloActual.id,
       chapterReflection,
@@ -120,7 +173,9 @@ export function useLecturaAgora({
   const formatearApuntesParaIA = () => {
     const notasValidas = savedNotes.filter((n) => n && n.trim() !== '');
     if (notasValidas.length === 0) return 'Ninguna conexión registrada.';
-    if (notasValidas.length === 1) return `Conexión del estudiante durante lectura: ${notasValidas[0]}`;
+    if (notasValidas.length === 1) {
+      return `Conexión del estudiante durante lectura: ${notasValidas[0]}`;
+    }
     return `Conexiones del estudiante durante la lectura: 1) ${notasValidas[0]} | 2) ${notasValidas[1]}`;
   };
 
@@ -158,9 +213,15 @@ export function useLecturaAgora({
       setDebateTurns([
         {
           id: Date.now().toString(),
-          leftResponse: respuestas.isEvaluable === false ? respuestas.left : limpiarTextoIA(respuestas.left),
+          leftResponse:
+            respuestas.isEvaluable === false
+              ? respuestas.left
+              : limpiarTextoIA(respuestas.left),
           studentIdea: opinionX,
-          rightResponse: respuestas.isEvaluable === false ? respuestas.right : limpiarTextoIA(respuestas.right),
+          rightResponse:
+            respuestas.isEvaluable === false
+              ? respuestas.right
+              : limpiarTextoIA(respuestas.right),
           ...(respuestas.isEvaluable !== false && {
             leftScore: respuestas.leftScore,
             rightScore: respuestas.rightScore,
@@ -191,7 +252,9 @@ export function useLecturaAgora({
 
     const nuevaIdeaEstudiante = inputValue;
     const apuntesCombinados = formatearApuntesParaIA();
-    const opinionX = chapterReflection?.trim() ? chapterReflection : 'No hay reflexión inicial.';
+    const opinionX = chapterReflection?.trim()
+      ? chapterReflection
+      : 'No hay reflexión inicial.';
     const historialValido = debateTurns.filter((t) => t.id !== 'loading-initial');
 
     setInputValue('');
@@ -214,9 +277,15 @@ export function useLecturaAgora({
         ...prev,
         {
           id: Date.now().toString(),
-          leftResponse: respuestas.isEvaluable === false ? respuestas.left : limpiarTextoIA(respuestas.left),
+          leftResponse:
+            respuestas.isEvaluable === false
+              ? respuestas.left
+              : limpiarTextoIA(respuestas.left),
           studentIdea: nuevaIdeaEstudiante,
-          rightResponse: respuestas.isEvaluable === false ? respuestas.right : limpiarTextoIA(respuestas.right),
+          rightResponse:
+            respuestas.isEvaluable === false
+              ? respuestas.right
+              : limpiarTextoIA(respuestas.right),
           ...(respuestas.isEvaluable !== false && {
             leftScore: respuestas.leftScore,
             rightScore: respuestas.rightScore,
@@ -255,7 +324,10 @@ export function useLecturaAgora({
       setDebateTurns((prev) =>
         prev.map((turn) =>
           turn.id === turnId
-            ? { ...turn, [side === 'left' ? 'leftResponse' : 'rightResponse']: `[Versión Profunda]: ${textoLimpio}` }
+            ? {
+                ...turn,
+                [side === 'left' ? 'leftDeepened' : 'rightDeepened']: textoLimpio
+              }
             : turn
         )
       );
@@ -289,7 +361,11 @@ export function useLecturaAgora({
   };
 
   const handleReiniciarTrabajo = () => {
-    if (window.confirm('¿Estás seguro de querer iniciar un debate nuevo? Se borrará el actual en pantalla.')) {
+    if (
+      window.confirm(
+        '¿Estás seguro de querer iniciar un debate nuevo? Se borrará el actual en pantalla.'
+      )
+    ) {
       onCambiarCapitulo();
     }
   };
@@ -304,7 +380,7 @@ export function useLecturaAgora({
         const index = prev.findIndex((t) => t.id === turnId);
         if (index !== -1) {
           const turn = prev[index];
-          if (!turn.leftResponse.includes('⚠️ Filtro')) {
+          if (!turn.leftResponse.includes('⚠️ Filtro') && !turn.leftResponse.includes('⚠️')) {
             setInputValue(turn.studentIdea);
           }
           return prev.slice(0, index);

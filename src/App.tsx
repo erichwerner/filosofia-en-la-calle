@@ -19,6 +19,23 @@ import ReflexionPrevia from './components/ReflexionPrevia';
 import VistaLecturaAgora from './components/VistaLecturaAgora';
 import PanelDocente from './components/habitat/PanelDocente';
 
+interface TrabajoAlterno {
+  id: string;
+  fecha: string;
+  capituloId: string;
+  tituloCapitulo: string;
+  borrador: Borrador;
+}
+
+const getStorageKeyAlternos = (uid: string) => `filosofia_trabajos_alternos_${uid}`;
+
+const obtenerTituloCapitulo = (capituloId: string): string => {
+  const cap = CHAPTER_NODES.find((c) => c.id === capituloId) as
+    | { id: string; titulo?: string; title?: string }
+    | undefined;
+  return cap?.titulo || cap?.title || capituloId;
+};
+
 export default function PhilosophyChatApp() {
   const stage = useAppStore((state) => state.stage);
   const selectedChapterId = useAppStore((state) => state.selectedChapterId);
@@ -37,26 +54,37 @@ export default function PhilosophyChatApp() {
   const [hasRestored, setHasRestored] = useState(false);
   const [borradorInicial, setBorradorInicial] = useState<Borrador | null>(null);
 
+  // Estado para trabajos alternos
+  const [trabajosAlternos, setTrabajosAlternos] = useState<TrabajoAlterno[]>([]);
+  const [mostrarModalAlternos, setMostrarModalAlternos] = useState(false);
+
   const esDocenteOAdmin = userProfile?.rol === 'admin' || userProfile?.rol === 'profesor';
   const mostrarPanelDocente = Boolean(esDocenteOAdmin && !modoEstudianteDocente);
   const enFlujoEstudiante = Boolean(userProfile && !mostrarPanelDocente);
 
-  // Para estudiantes reales, una vez elegido un capítulo no pueden volver a elegir otro
   const capituloBloqueadoId = !esDocenteOAdmin ? borradorInicial?.selectedChapterId || null : null;
   const chapterIdEfectivo = capituloBloqueadoId || selectedChapterId;
   const capituloActual = CHAPTER_NODES.find((c) => c.id === chapterIdEfectivo);
 
-  // Sesión de Firebase
+  // Sesión de Firebase y carga de trabajos alternos
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         setUser({ uid: currentUser.uid, email: currentUser.email });
+        try {
+          const raw = localStorage.getItem(getStorageKeyAlternos(currentUser.uid));
+          setTrabajosAlternos(raw ? (JSON.parse(raw) as TrabajoAlterno[]) : []);
+        } catch {
+          setTrabajosAlternos([]);
+        }
       } else {
         setUser(null);
         setUserProfile(null);
         setModoEstudianteDocente(false);
         setBorradorInicial(null);
         setHasRestored(false);
+        setTrabajosAlternos([]);
+        setMostrarModalAlternos(false);
       }
       setIsAuthReady(true);
     });
@@ -88,9 +116,9 @@ export default function PhilosophyChatApp() {
       try {
         let trabajoGuardado: Borrador | null = await obtenerBorradorDeNube();
 
-        if (!trabajoGuardado) {
+        if (!trabajoGuardado || !trabajoGuardado.selectedChapterId) {
           const misDebates = await obtenerMisDebates();
-          if (misDebates && misDebates.length > 0) {
+          if (misDebates && misDebates.length > 0 && !trabajoGuardado) {
             const ultimo = misDebates[0];
             trabajoGuardado = {
               stage: 'leer',
@@ -114,7 +142,11 @@ export default function PhilosophyChatApp() {
               ? 'leer'
               : trabajoGuardado.stage === 'inicio' || trabajoGuardado.stage === 'seleccionar'
                 ? 'reflexionar'
-                : trabajoGuardado.stage || 'reflexionar') as 'inicio' | 'seleccionar' | 'reflexionar' | 'leer',
+                : trabajoGuardado.stage || 'reflexionar') as
+              | 'inicio'
+              | 'seleccionar'
+              | 'reflexionar'
+              | 'leer',
             selectedChapterId: trabajoGuardado.selectedChapterId,
             chapterReflection: trabajoGuardado.chapterReflection || '',
             sessionName: trabajoGuardado.sessionName || ''
@@ -175,6 +207,147 @@ export default function PhilosophyChatApp() {
     borradorInicial
   ]);
 
+  const persistirAlternos = (lista: TrabajoAlterno[]) => {
+    if (!user?.uid) return;
+    setTrabajosAlternos(lista);
+    localStorage.setItem(getStorageKeyAlternos(user.uid), JSON.stringify(lista));
+  };
+
+  // Guardar recorrido actual como trabajo alterno e iniciar uno nuevo
+  const handleNuevoRecorrido = async () => {
+    if (!user) return;
+    const confirmar = window.confirm(
+      '¿Quieres guardar tu recorrido actual como un trabajo alterno y comenzar uno nuevo desde cero?'
+    );
+    if (!confirmar) return;
+
+    try {
+      // Traer la versión más reciente desde la nube (incluye turnos recientes del Ágora)
+      const borradorNube = await obtenerBorradorDeNube();
+      const borradorBase: Borrador | null =
+        borradorNube && borradorNube.selectedChapterId
+          ? borradorNube
+          : chapterIdEfectivo
+            ? {
+                stage,
+                selectedChapterId: chapterIdEfectivo,
+                chapterReflection,
+                sessionName,
+                turnos: borradorInicial?.turnos || [],
+                showChat: Boolean(borradorInicial?.showChat),
+                isClosing: Boolean(borradorInicial?.isClosing),
+                conclusion: borradorInicial?.conclusion || '',
+                savedNotes: borradorInicial?.savedNotes || []
+              }
+            : null;
+
+      if (borradorBase && borradorBase.selectedChapterId) {
+        const nuevoAlterno: TrabajoAlterno = {
+          id: `alt-${Date.now()}`,
+          fecha: new Date().toLocaleString('es-CL', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          }),
+          capituloId: borradorBase.selectedChapterId,
+          tituloCapitulo: obtenerTituloCapitulo(borradorBase.selectedChapterId),
+          borrador: borradorBase
+        };
+        persistirAlternos([nuevoAlterno, ...trabajosAlternos]);
+      }
+
+      // Limpiar borrador activo en la nube para que el nuevo recorrido parta en limpio
+      const borradorVacio: Borrador = {
+        stage: 'seleccionar',
+        selectedChapterId: '',
+        chapterReflection: '',
+        sessionName: '',
+        turnos: [],
+        showChat: false,
+        isClosing: false,
+        conclusion: '',
+        savedNotes: []
+      };
+      await guardarBorradorEnNube(borradorVacio);
+
+      setBorradorInicial(null);
+      resetFlow();
+      useAppStore.setState({
+        stage: 'seleccionar',
+        selectedChapterId: null,
+        chapterReflection: '',
+        sessionName: ''
+      });
+    } catch (error) {
+      console.error('Error al guardar trabajo alterno:', error);
+      alert('No se pudo guardar el trabajo alterno. Intenta nuevamente.');
+    }
+  };
+
+  // Retomar un trabajo alterno guardado
+  const handleRetomarAlterno = async (alterno: TrabajoAlterno) => {
+    const confirmar = window.confirm(
+      `¿Quieres retomar "${alterno.tituloCapitulo}" (${alterno.fecha})? Tu recorrido actual se guardará en trabajos alternos si tiene avance.`
+    );
+    if (!confirmar) return;
+
+    try {
+      let listaActualizada = trabajosAlternos.filter((t) => t.id !== alterno.id);
+
+      // Si hay un recorrido activo con capítulo, lo respaldamos antes de cambiar
+      const borradorNube = await obtenerBorradorDeNube();
+      if (borradorNube && borradorNube.selectedChapterId) {
+        const respaldoActual: TrabajoAlterno = {
+          id: `alt-${Date.now()}`,
+          fecha: new Date().toLocaleString('es-CL', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          }),
+          capituloId: borradorNube.selectedChapterId,
+          tituloCapitulo: obtenerTituloCapitulo(borradorNube.selectedChapterId),
+          borrador: borradorNube
+        };
+        listaActualizada = [respaldoActual, ...listaActualizada];
+      }
+
+      persistirAlternos(listaActualizada);
+
+      const borradorARestaurar = alterno.borrador;
+      await guardarBorradorEnNube(borradorARestaurar);
+      setBorradorInicial(borradorARestaurar);
+
+      const hasTurns = Boolean(borradorARestaurar.turnos && borradorARestaurar.turnos.length > 0);
+      useAppStore.setState({
+        stage: (hasTurns
+          ? 'leer'
+          : borradorARestaurar.stage === 'inicio' || borradorARestaurar.stage === 'seleccionar'
+            ? 'reflexionar'
+            : borradorARestaurar.stage || 'reflexionar') as
+          | 'inicio'
+          | 'seleccionar'
+          | 'reflexionar'
+          | 'leer',
+        selectedChapterId: borradorARestaurar.selectedChapterId,
+        chapterReflection: borradorARestaurar.chapterReflection || '',
+        sessionName: borradorARestaurar.sessionName || ''
+      });
+
+      setMostrarModalAlternos(false);
+    } catch (error) {
+      console.error('Error al retomar trabajo alterno:', error);
+    }
+  };
+
+  const handleEliminarAlterno = (id: string) => {
+    if (!window.confirm('¿Eliminar este trabajo alterno de forma permanente?')) return;
+    persistirAlternos(trabajosAlternos.filter((t) => t.id !== id));
+  };
+
   const handleCerrarSesion = async () => {
     await signOut(auth);
     resetFlow();
@@ -182,6 +355,7 @@ export default function PhilosophyChatApp() {
     setModoEstudianteDocente(false);
     setBorradorInicial(null);
     setHasRestored(false);
+    setMostrarModalAlternos(false);
   };
 
   if (!isAuthReady || (!isLoggingIn && isLoadingProfile)) {
@@ -223,7 +397,6 @@ export default function PhilosophyChatApp() {
     );
   }
 
-  // Si el estudiante ya eligió capítulo y пытается volver a 'seleccionar', lo mantenemos en 'reflexionar'
   const stageEfectivo =
     capituloBloqueadoId && stage === 'seleccionar' ? 'reflexionar' : stage;
 
@@ -241,7 +414,7 @@ export default function PhilosophyChatApp() {
       ></div>
 
       <div className="relative z-10 w-full h-full flex flex-col">
-        <div className="absolute top-4 right-8 z-40 flex items-center gap-3 text-xs font-sans tracking-widest uppercase">
+        <div className="absolute top-4 right-8 z-40 flex flex-wrap items-center justify-end gap-2.5 text-xs font-sans tracking-widest uppercase">
           {esDocenteOAdmin && modoEstudianteDocente && (
             <button
               onClick={() => setModoEstudianteDocente(false)}
@@ -250,6 +423,29 @@ export default function PhilosophyChatApp() {
               Volver al Panel Docente
             </button>
           )}
+
+          {enFlujoEstudiante && trabajosAlternos.length > 0 && (
+            <button
+              onClick={() => setMostrarModalAlternos(true)}
+              className="text-stone-700 hover:text-ink transition-colors bg-white/90 px-3 py-1 rounded-sm shadow-sm border border-stone-300 font-semibold"
+              title="Ver o retomar recorridos guardados"
+            >
+              Alternos ({trabajosAlternos.length})
+            </button>
+          )}
+
+          {enFlujoEstudiante &&
+            capituloActual &&
+            (stageEfectivo === 'reflexionar' || stageEfectivo === 'leer') && (
+              <button
+                onClick={handleNuevoRecorrido}
+                className="text-amber-900 hover:bg-amber-100 transition-colors bg-amber-50/95 px-3 py-1 rounded-sm shadow-sm border border-amber-300 font-semibold"
+                title="Guarda este avance como trabajo alterno y comienza otro recorrido"
+              >
+                Nuevo recorrido
+              </button>
+            )}
+
           <span className="text-stone-500 bg-white/80 px-3 py-1 rounded-sm shadow-sm">
             {userProfile?.nombre || user.email}
           </span>
@@ -286,19 +482,90 @@ export default function PhilosophyChatApp() {
                 key={capituloActual.id}
                 capituloActual={capituloActual}
                 borradorInicial={borradorInicial}
-                onCambiarCapitulo={() => {
-                  if (capituloBloqueadoId) {
-                    alert('Ya elegiste este capítulo. Si necesitas cambiarlo, solicítalo a tu profesor.');
-                    return;
-                  }
-                  setBorradorInicial(null);
-                  resetFlow();
-                }}
+                onCambiarCapitulo={handleNuevoRecorrido}
               />
             )}
           </>
         )}
       </div>
+
+      {/* Modal de Trabajos Alternos */}
+      {mostrarModalAlternos && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 backdrop-blur-xs p-4">
+          <div className="bg-parchment border border-stone-300 shadow-2xl rounded-sm max-w-lg w-full max-h-[80vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between bg-white/70">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-ink">
+                  Trabajos alternos guardados
+                </h3>
+                <p className="text-xs text-stone-500 font-sans mt-0.5">
+                  Puedes retomar cualquiera de tus recorridos anteriores cuando quieras.
+                </p>
+              </div>
+              <button
+                onClick={() => setMostrarModalAlternos(false)}
+                className="text-stone-400 hover:text-ink text-lg px-2"
+                aria-label="Cerrar"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex flex-col gap-3">
+              {trabajosAlternos.length === 0 ? (
+                <p className="text-sm text-stone-500 font-serif italic text-center py-6">
+                  Aún no tienes trabajos alternos guardados.
+                </p>
+              ) : (
+                trabajosAlternos.map((item) => {
+                  const cantTurnos = item.borrador.turnos?.length || 0;
+                  return (
+                    <div
+                      key={item.id}
+                      className="bg-white border border-stone-200 rounded-sm p-4 shadow-xs flex flex-col gap-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="font-display font-medium text-ink text-sm">
+                            {item.tituloCapitulo}
+                          </h4>
+                          <p className="text-[11px] text-stone-500 font-sans mt-0.5">
+                            Guardado el {item.fecha} ·{' '}
+                            {cantTurnos > 0
+                              ? `${cantTurnos} ${cantTurnos === 1 ? 'ronda' : 'rondas'} en el Ágora`
+                              : 'Reflexión previa'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {item.borrador.chapterReflection && (
+                        <p className="text-xs font-serif italic text-stone-600 line-clamp-2 border-l-2 border-stone-200 pl-2">
+                          "{item.borrador.chapterReflection}"
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-end gap-2 mt-1">
+                        <button
+                          onClick={() => handleEliminarAlterno(item.id)}
+                          className="text-[11px] uppercase tracking-wider font-sans text-stone-400 hover:text-crimson px-2 py-1"
+                        >
+                          Eliminar
+                        </button>
+                        <button
+                          onClick={() => handleRetomarAlterno(item)}
+                          className="text-[11px] uppercase tracking-wider font-sans font-bold bg-ink text-parchment hover:bg-stone-800 px-3 py-1.5 rounded-sm transition-colors"
+                        >
+                          Retomar
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
