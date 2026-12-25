@@ -14,7 +14,7 @@ import type { DebateMessage } from './components/agora/ChatAgora';
 
 import Login from './components/Login';
 import Inicio from './components/Inicio';
-import SelectorCapitulos from './components/SelectorCapitulos';
+import EscenaEjes from './components/EscenaEjes';
 import ReflexionPrevia from './components/ReflexionPrevia';
 import VistaLecturaAgora from './components/VistaLecturaAgora';
 import PanelDocente from './components/habitat/PanelDocente';
@@ -28,12 +28,26 @@ interface TrabajoAlterno {
 }
 
 const getStorageKeyAlternos = (uid: string) => `filosofia_trabajos_alternos_${uid}`;
+const DEBOUNCE_BORRADOR_MS = 700;
+const VIDEO_FONDO_SRC = '/imagenes/escena_urbana.mp4';
 
 const obtenerTituloCapitulo = (capituloId: string): string => {
   const cap = CHAPTER_NODES.find((c) => c.id === capituloId) as
     | { id: string; titulo?: string; title?: string }
     | undefined;
   return cap?.titulo || cap?.title || capituloId;
+};
+
+const aplicarVelocidadLenta = (el: HTMLVideoElement | null) => {
+  if (!el) return;
+  try {
+    el.playbackRate = 0.25;
+    if (el.playbackRate < 0.25 || Number.isNaN(el.playbackRate)) {
+      el.playbackRate = 0.5;
+    }
+  } catch {
+    el.playbackRate = 0.5;
+  }
 };
 
 export default function PhilosophyChatApp() {
@@ -66,7 +80,6 @@ export default function PhilosophyChatApp() {
   const chapterIdEfectivo = capituloBloqueadoId || selectedChapterId;
   const capituloActual = CHAPTER_NODES.find((c) => c.id === chapterIdEfectivo);
 
-  // Sesión de Firebase y carga de trabajos alternos
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
@@ -91,7 +104,6 @@ export default function PhilosophyChatApp() {
     return () => unsubscribe();
   }, [setUser]);
 
-  // Carga de perfil al recargar página (sin interferir durante el login activo)
   useEffect(() => {
     const cargarPerfil = async () => {
       if (!user || !isAuthReady || isLoggingIn || userProfile?.uid === user.uid) return;
@@ -108,7 +120,6 @@ export default function PhilosophyChatApp() {
     cargarPerfil();
   }, [user, isAuthReady, isLoggingIn, userProfile?.uid]);
 
-  // Recuperación de progreso guardado del estudiante
   useEffect(() => {
     const recuperarTrabajo = async () => {
       if (!user || !isAuthReady || !enFlujoEstudiante) return;
@@ -162,7 +173,6 @@ export default function PhilosophyChatApp() {
     recuperarTrabajo();
   }, [user, isAuthReady, enFlujoEstudiante]);
 
-  // Autoguardado de la etapa preconceptual SIN sobrescribir turnos ni apuntes previos
   useEffect(() => {
     if (
       !user ||
@@ -177,23 +187,29 @@ export default function PhilosophyChatApp() {
     }
 
     const mismoCapitulo = borradorInicial?.selectedChapterId === chapterIdEfectivo;
-    const borradorActualizado: Borrador = {
-      stage: 'reflexionar',
-      selectedChapterId: chapterIdEfectivo,
-      chapterReflection,
-      sessionName,
-      turnos: mismoCapitulo ? borradorInicial?.turnos || [] : [],
-      showChat: mismoCapitulo ? Boolean(borradorInicial?.showChat) : false,
-      isClosing: mismoCapitulo ? Boolean(borradorInicial?.isClosing) : false,
-      conclusion: mismoCapitulo ? borradorInicial?.conclusion || '' : '',
-      savedNotes: mismoCapitulo ? borradorInicial?.savedNotes || [] : []
-    };
+    if (mismoCapitulo && borradorInicial?.chapterReflection === chapterReflection) {
+      return;
+    }
 
-    guardarBorradorEnNube(borradorActualizado).then(() => {
-      if (!mismoCapitulo || borradorInicial?.chapterReflection !== chapterReflection) {
+    const timeoutId = window.setTimeout(() => {
+      const borradorActualizado: Borrador = {
+        stage: 'reflexionar',
+        selectedChapterId: chapterIdEfectivo,
+        chapterReflection,
+        sessionName,
+        turnos: mismoCapitulo ? borradorInicial?.turnos || [] : [],
+        showChat: mismoCapitulo ? Boolean(borradorInicial?.showChat) : false,
+        isClosing: mismoCapitulo ? Boolean(borradorInicial?.isClosing) : false,
+        conclusion: mismoCapitulo ? borradorInicial?.conclusion || '' : '',
+        savedNotes: mismoCapitulo ? borradorInicial?.savedNotes || [] : []
+      };
+
+      guardarBorradorEnNube(borradorActualizado).then(() => {
         setBorradorInicial(borradorActualizado);
-      }
-    });
+      });
+    }, DEBOUNCE_BORRADOR_MS);
+
+    return () => window.clearTimeout(timeoutId);
   }, [
     stage,
     chapterIdEfectivo,
@@ -207,13 +223,14 @@ export default function PhilosophyChatApp() {
     borradorInicial
   ]);
 
+  const uid = user?.uid;
+
   const persistirAlternos = (lista: TrabajoAlterno[]) => {
-    if (!user?.uid) return;
+    if (!uid) return;
     setTrabajosAlternos(lista);
-    localStorage.setItem(getStorageKeyAlternos(user.uid), JSON.stringify(lista));
+    localStorage.setItem(getStorageKeyAlternos(uid), JSON.stringify(lista));
   };
 
-  // Guardar recorrido actual como trabajo alterno e iniciar uno nuevo
   const handleNuevoRecorrido = async () => {
     if (!user) return;
     const confirmar = window.confirm(
@@ -222,7 +239,6 @@ export default function PhilosophyChatApp() {
     if (!confirmar) return;
 
     try {
-      // Traer la versión más reciente desde la nube (incluye turnos recientes del Ágora)
       const borradorNube = await obtenerBorradorDeNube();
       const borradorBase: Borrador | null =
         borradorNube && borradorNube.selectedChapterId
@@ -258,7 +274,6 @@ export default function PhilosophyChatApp() {
         persistirAlternos([nuevoAlterno, ...trabajosAlternos]);
       }
 
-      // Limpiar borrador activo en la nube para que el nuevo recorrido parta en limpio
       const borradorVacio: Borrador = {
         stage: 'seleccionar',
         selectedChapterId: '',
@@ -286,7 +301,6 @@ export default function PhilosophyChatApp() {
     }
   };
 
-  // Retomar un trabajo alterno guardado
   const handleRetomarAlterno = async (alterno: TrabajoAlterno) => {
     const confirmar = window.confirm(
       `¿Quieres retomar "${alterno.tituloCapitulo}" (${alterno.fecha})? Tu recorrido actual se guardará en trabajos alternos si tiene avance.`
@@ -296,7 +310,6 @@ export default function PhilosophyChatApp() {
     try {
       let listaActualizada = trabajosAlternos.filter((t) => t.id !== alterno.id);
 
-      // Si hay un recorrido activo con capítulo, lo respaldamos antes de cambiar
       const borradorNube = await obtenerBorradorDeNube();
       if (borradorNube && borradorNube.selectedChapterId) {
         const respaldoActual: TrabajoAlterno = {
@@ -400,16 +413,43 @@ export default function PhilosophyChatApp() {
   const stageEfectivo =
     capituloBloqueadoId && stage === 'seleccionar' ? 'reflexionar' : stage;
 
+  const mostrarEscenaFondo =
+    enFlujoEstudiante &&
+    (stageEfectivo === 'seleccionar' || stageEfectivo === 'reflexionar');
+
   return (
     <div
       className="flex h-screen font-sans overflow-hidden bg-cover bg-center relative"
-      style={{ backgroundImage: "url('/filosofía en la calle imagen.png')" }}
+      style={
+        mostrarEscenaFondo
+          ? undefined
+          : { backgroundImage: "url('/filosofía en la calle imagen.png')" }
+      }
     >
+      {mostrarEscenaFondo && (
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-stone-950">
+          <video
+            src={VIDEO_FONDO_SRC}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            onLoadedMetadata={(e) => aplicarVelocidadLenta(e.currentTarget)}
+            onPlay={(e) => aplicarVelocidadLenta(e.currentTarget)}
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-stone-950/60 via-slate-950/15 to-stone-950/35" />
+        </div>
+      )}
+
       <div
         className={`absolute inset-0 transition-colors duration-1000 z-0 ${
-          enFlujoEstudiante && stageEfectivo === 'inicio'
-            ? 'bg-ink/75 backdrop-blur-[2px]'
-            : 'bg-parchment/85 backdrop-blur-[4px]'
+          mostrarEscenaFondo
+            ? 'bg-transparent'
+            : enFlujoEstudiante && stageEfectivo === 'inicio'
+              ? 'bg-ink/75 backdrop-blur-[2px]'
+              : 'bg-parchment/85 backdrop-blur-[4px]'
         }`}
       ></div>
 
@@ -469,7 +509,7 @@ export default function PhilosophyChatApp() {
             {stageEfectivo === 'inicio' && <Inicio />}
             {stageEfectivo === 'seleccionar' && (
               <div className="flex-1 overflow-y-auto w-full">
-                <SelectorCapitulos />
+                <EscenaEjes />
               </div>
             )}
             {stageEfectivo === 'reflexionar' && capituloActual && (

@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 
 .env
+repomix-*.md
+repomix-output.xml
+arbol-proyecto.csv
