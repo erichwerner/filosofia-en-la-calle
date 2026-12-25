@@ -63,6 +63,8 @@ export interface Borrador {
   isClosing?: boolean;
   conclusion?: string;
   savedNotes?: string[];
+  porcentajePreconceptual?: number;
+  origenEvaluacionPreconceptual?: 'ia' | 'local';
 }
 
 export interface ProgresoEstudiante {
