@@ -7,10 +7,10 @@ import {
   obtenerBorradorDeNube,
   guardarBorradorEnNube,
   obtenerMisDebates,
-  type Borrador
+  type Borrador,
+  type MensajeDebate
 } from './services/dbService';
 import { obtenerOCrearPerfilUsuario, type UserProfile } from './services/habitatService';
-import type { DebateMessage } from './components/agora/ChatAgora';
 
 import Login from './components/Login';
 import Inicio from './components/Inicio';
@@ -136,12 +136,12 @@ export default function PhilosophyChatApp() {
               selectedChapterId: ultimo.capituloId,
               chapterReflection: ultimo.reflexion,
               sessionName: ultimo.nombreSesion,
-              turnos: ultimo.turnos as DebateMessage[],
+              turnos: ultimo.turnos as MensajeDebate[],
               showChat: true,
               isClosing: !!ultimo.conclusion,
               conclusion: ultimo.conclusion || '',
               savedNotes: ultimo.savedNotes || []
-            } as Borrador;
+            };
           }
         }
 
@@ -201,7 +201,13 @@ export default function PhilosophyChatApp() {
         showChat: mismoCapitulo ? Boolean(borradorInicial?.showChat) : false,
         isClosing: mismoCapitulo ? Boolean(borradorInicial?.isClosing) : false,
         conclusion: mismoCapitulo ? borradorInicial?.conclusion || '' : '',
-        savedNotes: mismoCapitulo ? borradorInicial?.savedNotes || [] : []
+        savedNotes: mismoCapitulo ? borradorInicial?.savedNotes || [] : [],
+        porcentajePreconceptual: mismoCapitulo
+          ? borradorInicial?.porcentajePreconceptual
+          : undefined,
+        origenEvaluacionPreconceptual: mismoCapitulo
+          ? borradorInicial?.origenEvaluacionPreconceptual
+          : undefined
       };
 
       guardarBorradorEnNube(borradorActualizado).then(() => {
@@ -253,7 +259,9 @@ export default function PhilosophyChatApp() {
                 showChat: Boolean(borradorInicial?.showChat),
                 isClosing: Boolean(borradorInicial?.isClosing),
                 conclusion: borradorInicial?.conclusion || '',
-                savedNotes: borradorInicial?.savedNotes || []
+                savedNotes: borradorInicial?.savedNotes || [],
+                porcentajePreconceptual: borradorInicial?.porcentajePreconceptual,
+                origenEvaluacionPreconceptual: borradorInicial?.origenEvaluacionPreconceptual
               }
             : null;
 
@@ -580,7 +588,7 @@ export default function PhilosophyChatApp() {
 
                       {item.borrador.chapterReflection && (
                         <p className="text-xs font-serif italic text-stone-600 line-clamp-2 border-l-2 border-stone-200 pl-2">
-                          "{item.borrador.chapterReflection}"
+                          &ldquo;{item.borrador.chapterReflection}&rdquo;
                         </p>
                       )}
 
