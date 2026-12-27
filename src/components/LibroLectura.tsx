@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export interface RecursoSubrayado {
   id: string;
@@ -21,6 +21,9 @@ interface LibroLecturaProps {
   parrafos: string[];
   recursos?: RecursoSubrayado[];
   paradojas?: NotaParadoja[];
+  paradoja1Resuelta?: boolean;
+  paradoja2Resuelta?: boolean;
+  onAbrirParadoja?: (numero: 1 | 2) => void;
   notasGuardadas: string[];
   onGuardarNota: (nota: string) => void;
   onIrAlAgora: () => void;
@@ -35,6 +38,10 @@ interface EstadoHojaSaliente {
   index: number;
   dir: 'adelante' | 'atras';
   duracionMs: number;
+}
+
+function escaparRegex(texto: string): string {
+  return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function largoHoja(hoja: string[]): number {
@@ -100,6 +107,9 @@ export default function LibroLectura({
   parrafos,
   recursos = [],
   paradojas = [],
+  paradoja1Resuelta = false,
+  paradoja2Resuelta = false,
+  onAbrirParadoja,
   notasGuardadas,
   onGuardarNota,
   onIrAlAgora
@@ -111,22 +121,62 @@ export default function LibroLectura({
   const [paginaActual, setPaginaActual] = useState(0);
   const [direccion, setDireccion] = useState<'adelante' | 'atras'>('adelante');
   const [paginaSaliente, setPaginaSaliente] = useState<EstadoHojaSaliente | null>(null);
-  const [citaAbiertaId, setCitaAbiertaId] = useState<string | null>(null);
+  const [citaAbierta, setCitaAbierta] = useState<{
+    parrafoIdx: number;
+    recurso: RecursoSubrayado;
+  } | null>(null);
 
   const totalPaginas = hojas.length;
   const esUltimaPagina = paginaActual >= totalPaginas - 1;
 
-  const citasDeHoja = useMemo(() => {
-    if (recursos.length === 0) return [];
-    const textoHoja = (hojas[paginaActual] || []).join(' ').toLowerCase();
-    const coincidencias = recursos.filter((r) => textoHoja.includes(r.termino.toLowerCase()));
-    return coincidencias.length > 0 ? coincidencias.slice(0, 5) : recursos.slice(0, 5);
-  }, [recursos, hojas, paginaActual]);
+  const recursosOrdenados = useMemo(() => {
+    return [...recursos]
+      .filter((r) => r.termino.trim().length > 0)
+      .sort((a, b) => b.termino.length - a.termino.length);
+  }, [recursos]);
 
-  const citaActiva = useMemo(
-    () => citasDeHoja.find((c) => c.id === citaAbiertaId) ?? null,
-    [citasDeHoja, citaAbiertaId]
-  );
+  const regexConceptos = useMemo(() => {
+    if (recursosOrdenados.length === 0) return null;
+    const patron = recursosOrdenados.map((r) => escaparRegex(r.termino.trim())).join('|');
+    return new RegExp(`(${patron})`, 'gi');
+  }, [recursosOrdenados]);
+
+  const buscarRecurso = (fragmento: string): RecursoSubrayado | undefined => {
+    const normalizado = fragmento.toLowerCase();
+    return recursosOrdenados.find((r) => r.termino.toLowerCase() === normalizado);
+  };
+
+  const renderizarParrafoConConceptos = (parrafo: string, parrafoIdx: number): ReactNode => {
+    if (!regexConceptos) return parrafo;
+
+    const partes = parrafo.split(regexConceptos);
+    if (partes.length === 1) return parrafo;
+
+    return partes.map((parte, idx) => {
+      if (!parte) return null;
+      const recurso = buscarRecurso(parte);
+      if (!recurso) return <span key={idx}>{parte}</span>;
+
+      const estaAbierto =
+        citaAbierta?.parrafoIdx === parrafoIdx && citaAbierta.recurso.id === recurso.id;
+
+      return (
+        <button
+          key={idx}
+          type="button"
+          onClick={() => setCitaAbierta(estaAbierto ? null : { parrafoIdx, recurso })}
+          aria-expanded={estaAbierto}
+          className={`inline font-serif underline decoration-amber-700/80 decoration-2 underline-offset-4 rounded-xs px-0.5 transition-colors cursor-pointer ${
+            estaAbierto
+              ? 'bg-amber-200/85 text-crimson font-semibold'
+              : 'hover:bg-amber-100/75 hover:text-crimson'
+          }`}
+        >
+          {parte}
+        </button>
+      );
+    });
+  };
 
   const irA = (siguiente: number) => {
     const clamped = Math.max(0, Math.min(totalPaginas - 1, siguiente));
@@ -137,7 +187,7 @@ export default function LibroLectura({
       dir === 'adelante' ? DURACION_GIRO_ADELANTE_MS : DURACION_GIRO_ATRAS_MS;
 
     setDireccion(dir);
-    setCitaAbiertaId(null);
+    setCitaAbierta(null);
 
     if (dir === 'adelante') {
       setPaginaSaliente({ index: paginaActual, dir, duracionMs });
@@ -172,44 +222,12 @@ export default function LibroLectura({
 
   return (
     <div lang="es" className="w-full max-w-6xl mx-auto px-4 md:px-8 py-4 flex flex-col gap-5 bg-transparent">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/25 pb-3">
-        <div>
+      <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] items-end gap-4 lg:gap-6 border-b border-stone-200/25 pb-3">
+        <div className="lg:col-start-2 text-center">
           <span className="text-[11px] font-sans uppercase tracking-[0.2em] text-amber-300 block">
             Cuaderno de lectura
           </span>
           <h2 className="font-display text-xl md:text-2xl text-stone-100">{titulo}</h2>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs font-sans">
-          <button
-            type="button"
-            onClick={() => irA(paginaActual - 1)}
-            disabled={paginaActual === 0 || Boolean(paginaSaliente)}
-            className="px-3 py-1.5 rounded-sm border border-stone-200/45 bg-stone-950/55 text-stone-100 disabled:opacity-40 hover:border-stone-100"
-          >
-            ← Hoja anterior
-          </button>
-          <span className="px-2.5 py-1 text-stone-100 font-semibold bg-stone-950/45 rounded-sm">
-            Hoja {paginaActual + 1} / {totalPaginas}
-          </span>
-          {!esUltimaPagina ? (
-            <button
-              type="button"
-              onClick={() => irA(paginaActual + 1)}
-              disabled={Boolean(paginaSaliente)}
-              className="px-3 py-1.5 rounded-sm border border-stone-200/60 bg-stone-950/75 text-stone-100 hover:bg-stone-900 disabled:opacity-50"
-            >
-              Dar vuelta →
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onIrAlAgora}
-              className="px-3.5 py-1.5 rounded-sm bg-crimson text-white font-semibold hover:bg-ink"
-            >
-              Pasar al Ágora →
-            </button>
-          )}
         </div>
       </div>
 
@@ -218,23 +236,29 @@ export default function LibroLectura({
           <div
             aria-hidden="true"
             style={{ animationDuration: `${paginaSaliente.duracionMs}ms` }}
-            className={`pointer-events-none absolute inset-0 z-20 rounded-sm bg-transparent hoja-3d-lomo px-2 py-4 md:px-6 md:py-6 flex flex-col justify-between ${
+            className={`pointer-events-none absolute inset-0 z-20 rounded-sm hoja-blur-lectura hoja-3d-lomo px-4 py-5 md:px-8 md:py-7 flex flex-col justify-between ${
               paginaSaliente.dir === 'adelante'
                 ? 'hoja-girando-adelante'
                 : 'hoja-girando-atras'
             }`}
           >
-            <div className="max-w-xl space-y-4 opacity-95 bg-transparent">
-              {hojas[paginaSaliente.index]?.map((parrafo, idx) => (
-                <p
-                  key={idx}
-                  className="font-serif text-base md:text-lg leading-relaxed text-justify hyphens-auto text-ink velo-texto-lectura bg-transparent"
-                >
-                  {parrafo}
-                </p>
-              ))}
+            <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] gap-4 lg:gap-6 items-start bg-transparent">
+              <div className="hidden lg:flex flex-col gap-2 text-[10px] font-sans uppercase tracking-widest text-stone-700/80">
+                <span>Paradoja 1</span>
+                <span>Paradoja 2</span>
+              </div>
+              <div className="max-w-3xl space-y-4 opacity-95 bg-transparent">
+                {hojas[paginaSaliente.index]?.map((parrafo, idx) => (
+                  <p
+                    key={idx}
+                    className="font-serif text-base md:text-lg leading-relaxed text-justify hyphens-auto text-[#14110f] font-normal velo-texto-lectura bg-transparent"
+                  >
+                    {parrafo}
+                  </p>
+                ))}
+              </div>
             </div>
-            <footer className="mt-6 pt-3 border-t border-stone-200/35 flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-100">
+            <footer className="mt-6 pt-3 border-t border-stone-400/35 flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-700">
               <span>Notas fijadas: {notasGuardadas.length}</span>
               <span>p. {paginaSaliente.index + 1}</span>
             </footer>
@@ -249,113 +273,169 @@ export default function LibroLectura({
                 ? `entradaHojaSuave ${DURACION_GIRO_ADELANTE_MS}ms ease-out`
                 : undefined
           }}
-          className="relative rounded-sm bg-transparent hoja-3d-lomo px-2 py-4 md:px-6 md:py-6 min-h-[380px] flex flex-col justify-between"
+          className="relative rounded-sm hoja-blur-lectura hoja-3d-lomo px-4 py-5 md:px-8 md:py-7 min-h-[380px] flex flex-col justify-between"
         >
-          <div className="max-w-xl space-y-4 bg-transparent">
-            {hojas[paginaActual].map((parrafo, idx) => (
-              <p
-                key={idx}
-                className="font-serif text-base md:text-lg leading-relaxed text-justify hyphens-auto text-ink velo-texto-lectura bg-transparent"
+          <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] gap-4 lg:gap-6 items-start bg-transparent">
+            {onAbrirParadoja && (
+              <nav
+                aria-label="Paradojas del capítulo"
+                className="flex flex-row lg:flex-col gap-2 lg:sticky lg:top-4 self-start"
               >
-                {parrafo}
-              </p>
-            ))}
+                <button
+                  type="button"
+                  onClick={() => onAbrirParadoja(1)}
+                  className={`px-2.5 py-2 text-[10px] font-sans uppercase tracking-wider rounded-sm border transition-colors text-left ${
+                    paradoja1Resuelta
+                      ? 'border-emerald-700/70 bg-emerald-950/75 text-emerald-100'
+                      : 'border-amber-900/40 bg-stone-950/65 text-amber-100 hover:bg-stone-900/85'
+                  }`}
+                >
+                  {paradoja1Resuelta ? '✓ Paradoja 1' : 'Paradoja 1'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAbrirParadoja(2)}
+                  className={`px-2.5 py-2 text-[10px] font-sans uppercase tracking-wider rounded-sm border transition-colors text-left ${
+                    paradoja2Resuelta
+                      ? 'border-emerald-700/70 bg-emerald-950/75 text-emerald-100'
+                      : 'border-amber-900/40 bg-stone-950/65 text-amber-100 hover:bg-stone-900/85'
+                  }`}
+                >
+                  {paradoja2Resuelta ? '✓ Paradoja 2' : 'Paradoja 2'}
+                </button>
+              </nav>
+            )}
+
+            <div className="max-w-3xl space-y-5 bg-transparent">
+              {hojas[paginaActual].map((parrafo, idx) => {
+                const desplegableAqui = citaAbierta?.parrafoIdx === idx;
+                const recursoActual = desplegableAqui ? citaAbierta.recurso : null;
+
+                return (
+                  <div key={idx} className="space-y-2.5 bg-transparent">
+                    <p className="font-serif text-base md:text-lg leading-relaxed text-justify hyphens-auto text-[#14110f] font-normal velo-texto-lectura bg-transparent">
+                      {renderizarParrafoConConceptos(parrafo, idx)}
+                    </p>
+
+                    {recursoActual && (
+                      <div
+                        role="region"
+                        aria-label={`Cita de ${recursoActual.termino}`}
+                        className="rounded-sm border border-stone-300/80 bg-parchment/95 backdrop-blur-md text-ink p-4 space-y-3 shadow-xl"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <span className="text-[10px] font-sans uppercase tracking-[0.2em] text-crimson block">
+                              Glosario y cita
+                            </span>
+                            <h3 className="font-display text-sm md:text-base text-ink">
+                              {recursoActual.termino}
+                            </h3>
+                            <p className="text-xs md:text-sm font-serif text-stone-700 mt-1 text-justify hyphens-auto">
+                              {recursoActual.resumen}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setCitaAbierta(null)}
+                            className="text-stone-500 hover:text-ink text-xs px-1.5 py-0.5"
+                            aria-label="Cerrar cita"
+                          >
+                            ✕
+                          </button>
+                        </div>
+
+                        {recursoActual.media?.tipo === 'imagen' && (
+                          <figure className="space-y-2">
+                            <div className="w-full rounded-sm border border-stone-300/80 bg-stone-950/90 p-2 flex items-center justify-center">
+                              <img
+                                src={encodeURI(recursoActual.media.src)}
+                                alt={recursoActual.media.caption}
+                                className="w-full max-h-72 object-contain rounded-sm"
+                              />
+                            </div>
+                            <figcaption className="text-[11px] text-stone-600 italic leading-snug">
+                              {recursoActual.media.caption}
+                            </figcaption>
+                          </figure>
+                        )}
+
+                        {recursoActual.media?.tipo === 'youtube' && (
+                          <div className="aspect-video max-w-lg w-full overflow-hidden rounded-sm border border-stone-300/70">
+                            <iframe
+                              src={`https://www.youtube-nocookie.com/embed/${recursoActual.media.videoId}`}
+                              title={recursoActual.media.titulo}
+                              className="w-full h-full"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onGuardarNota(`[${recursoActual.termino}] ${recursoActual.resumen}`)
+                            }
+                            className="px-3 py-1.5 text-[11px] font-sans uppercase tracking-wider rounded-sm border border-stone-400/80 bg-parchment hover:border-ink text-ink"
+                          >
+                            Guardar cita en cuaderno
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {citasDeHoja.length > 0 && (
-            <div className="mt-8 pt-4 border-t border-stone-200/35 space-y-3 max-w-2xl bg-transparent">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-sans uppercase tracking-widest text-stone-100 mr-1">
-                  Citas y glosario:
-                </span>
-                {citasDeHoja.map((cita) => {
-                  const activa = cita.id === citaAbiertaId;
-                  return (
-                    <button
-                      key={cita.id}
-                      type="button"
-                      onClick={() => setCitaAbiertaId(activa ? null : cita.id)}
-                      className={`px-2.5 py-1 text-xs font-serif rounded-sm border transition-colors ${
-                        activa
-                          ? 'border-crimson bg-parchment/90 text-crimson font-medium'
-                          : 'border-stone-200/50 bg-stone-950/55 text-stone-100 hover:bg-stone-900/75'
-                      }`}
-                    >
-                      {cita.termino}
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="mt-8 pt-4 border-t border-stone-400/35 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-sans">
+              <button
+                type="button"
+                onClick={() => irA(paginaActual - 1)}
+                disabled={paginaActual === 0 || Boolean(paginaSaliente)}
+                className="px-3.5 py-1.5 rounded-sm border border-stone-700/40 bg-parchment/80 text-ink disabled:opacity-40 hover:border-ink"
+              >
+                ← Hoja anterior
+              </button>
 
-              {citaActiva && (
-                <div className="rounded-sm border border-stone-300/70 bg-parchment/85 backdrop-blur-sm p-3.5 space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-display text-sm text-ink">{citaActiva.termino}</h3>
-                      <p className="text-xs md:text-sm font-serif text-stone-700 mt-1 text-justify hyphens-auto">
-                        {citaActiva.resumen}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setCitaAbiertaId(null)}
-                      className="text-stone-500 hover:text-ink text-xs"
-                      aria-label="Cerrar cita"
-                    >
-                      ✕
-                    </button>
-                  </div>
+              <span className="px-3 py-1 text-ink font-semibold bg-parchment/75 border border-stone-500/35 rounded-sm">
+                Hoja {paginaActual + 1} / {totalPaginas}
+              </span>
 
-                  {citaActiva.media?.tipo === 'imagen' && (
-                    <figure className="flex flex-col sm:flex-row gap-3 items-start">
-                      <img
-                        src={encodeURI(citaActiva.media.src)}
-                        alt={citaActiva.media.caption}
-                        className="w-full sm:w-36 h-24 object-cover rounded-sm border border-stone-300/70"
-                      />
-                      <figcaption className="text-[11px] text-stone-600 italic">
-                        {citaActiva.media.caption}
-                      </figcaption>
-                    </figure>
-                  )}
-
-                  {citaActiva.media?.tipo === 'youtube' && (
-                    <div className="aspect-video max-w-md w-full overflow-hidden rounded-sm border border-stone-300/70">
-                      <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${citaActiva.media.videoId}`}
-                        title={citaActiva.media.titulo}
-                        className="w-full h-full"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
-                    </div>
-                  )}
-
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onGuardarNota(`[${citaActiva.termino}] ${citaActiva.resumen}`)
-                      }
-                      className="px-3 py-1.5 text-[11px] font-sans uppercase tracking-wider rounded-sm border border-stone-400/70 bg-parchment/80 hover:border-ink text-ink"
-                    >
-                      Guardar cita en cuaderno
-                    </button>
-                  </div>
-                </div>
+              {!esUltimaPagina ? (
+                <button
+                  type="button"
+                  onClick={() => irA(paginaActual + 1)}
+                  disabled={Boolean(paginaSaliente)}
+                  className="px-4 py-1.5 rounded-sm border border-ink bg-ink text-parchment hover:bg-stone-800 disabled:opacity-50"
+                >
+                  Dar vuelta →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onIrAlAgora}
+                  className="px-4 py-1.5 rounded-sm bg-crimson text-white font-semibold hover:bg-ink"
+                >
+                  Pasar al Ágora →
+                </button>
               )}
             </div>
-          )}
 
-          <footer className="mt-6 pt-3 border-t border-stone-200/35 flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-100">
-            <span>
-              {hayParadojaEnHoja ? 'Asalto en esta hoja · ' : ''}
-              Notas fijadas: {notasGuardadas.length}
-            </span>
-            <span>
-              {charsHojaActual} car. · p. {paginaActual + 1}
-            </span>
-          </footer>
+            <footer className="flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-700">
+              <span>
+                {hayParadojaEnHoja ? 'Paradoja en esta hoja · ' : ''}
+                Notas fijadas: {notasGuardadas.length}
+              </span>
+              <span>
+                {charsHojaActual} car. · p. {paginaActual + 1}
+              </span>
+            </footer>
+          </div>
         </article>
       </div>
     </div>

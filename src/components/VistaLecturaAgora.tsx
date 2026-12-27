@@ -134,7 +134,7 @@ export default function VistaLecturaAgora({
       {
         id: 'paradoja-1',
         pagina: hojaParadoja1,
-        titulo: 'Asalto 1',
+        titulo: 'Paradoja 1',
         pregunta:
           capituloActual.asalto1 ||
           'Imagina una situación real donde cumplir esta primera postura al pie de la letra provoque un resultado absurdo, dañino o contrario a su propio sentido. ¿Cuál sería ese caso?'
@@ -142,7 +142,7 @@ export default function VistaLecturaAgora({
       {
         id: 'paradoja-2',
         pagina: hojaParadoja2,
-        titulo: 'Asalto 2',
+        titulo: 'Paradoja 2',
         pregunta:
           capituloActual.asalto2 ||
           'Si aplicamos esta segunda propuesta sin límites para lograr un buen resultado, ¿en qué situación concreta terminaríamos cometiendo una injusticia o perjudicando a alguien que no lo merece?'
@@ -234,33 +234,6 @@ export default function VistaLecturaAgora({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full lg:w-auto">
-            {esModoLectura && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveModal(1)}
-                  className={`px-3 py-2 text-[11px] font-sans uppercase tracking-wider rounded-sm border transition-colors ${
-                    isCheckpoint1Passed
-                      ? 'border-emerald-300/80 bg-emerald-950/60 text-emerald-200'
-                      : 'border-amber-200/50 bg-stone-900/55 text-amber-100 hover:bg-stone-900/75'
-                  }`}
-                >
-                  {isCheckpoint1Passed ? '✓ Asalto 1' : 'Asalto 1'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal(2)}
-                  className={`px-3 py-2 text-[11px] font-sans uppercase tracking-wider rounded-sm border transition-colors ${
-                    isCheckpoint2Passed
-                      ? 'border-emerald-300/80 bg-emerald-950/60 text-emerald-200'
-                      : 'border-amber-200/50 bg-stone-900/55 text-amber-100 hover:bg-stone-900/75'
-                  }`}
-                >
-                  {isCheckpoint2Passed ? '✓ Asalto 2' : 'Asalto 2'}
-                </button>
-              </div>
-            )}
-
             <button
               disabled={!canGoToAgora && !showChat && !hasInitializedDebate}
               onClick={() => {
@@ -314,6 +287,9 @@ export default function VistaLecturaAgora({
               parrafos={parrafosCapitulo}
               recursos={recursosCapitulo}
               paradojas={paradojasCapitulo}
+              paradoja1Resuelta={isCheckpoint1Passed}
+              paradoja2Resuelta={isCheckpoint2Passed}
+              onAbrirParadoja={(num) => setActiveModal(num)}
               notasGuardadas={savedNotes}
               onGuardarNota={handleGuardarNotaDesdeLibro}
               onIrAlAgora={handleIrAlAgoraDesdeLibro}
