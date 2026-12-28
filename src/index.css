@@ -45,6 +45,17 @@
   text-shadow: 0 1px 0 rgba(255, 252, 246, 0.25);
 }
 
+/* Dimensión estándar de hoja para calce 3D y pie estable */
+.hoja-dimension-estandar {
+  height: clamp(470px, 72svh, 580px);
+}
+
+@media (min-width: 768px) {
+  .hoja-dimension-estandar {
+    height: 640px;
+  }
+}
+
 /* Lectura inmersiva en hojas con vuelta 3D */
 .libro-perspectiva {
   perspective: 2000px;

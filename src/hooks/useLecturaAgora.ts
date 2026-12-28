@@ -41,6 +41,7 @@ export function useLecturaAgora({
     borradorInicial && borradorInicial.selectedChapterId === capituloActual.id
       ? borradorInicial
       : null;
+  const borradorId = borradorCorresponde?.selectedChapterId ?? null;
   const tieneTurnosGuardados = Boolean(
     borradorCorresponde?.turnos && borradorCorresponde.turnos.length > 0
   );
@@ -140,7 +141,7 @@ export function useLecturaAgora({
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
-      if (borradorCorresponde) return;
+      if (borradorId) return;
     }
     if (isThinking) return;
 
@@ -167,7 +168,7 @@ export function useLecturaAgora({
     finalConclusion,
     savedNotes,
     isThinking,
-    borradorCorresponde
+    borradorId
   ]);
 
   const formatearApuntesParaIA = () => {
@@ -176,7 +177,9 @@ export function useLecturaAgora({
     if (notasValidas.length === 1) {
       return `Conexión del estudiante durante lectura: ${notasValidas[0]}`;
     }
-    return `Conexiones del estudiante durante la lectura: 1) ${notasValidas[0]} | 2) ${notasValidas[1]}`;
+    return `Conexiones del estudiante durante la lectura: ${notasValidas
+      .map((n, i) => `${i + 1}) ${n}`)
+      .join(' | ')}`;
   };
 
   const iniciarDebateAutomatico = async () => {
@@ -393,14 +396,31 @@ export function useLecturaAgora({
 
   const handleGuardarApunte = () => {
     if (activeModal === 1 && checkpoint1Text.trim()) {
-      setSavedNotes((prev) => [checkpoint1Text.trim(), prev[1] || '']);
+      const texto = checkpoint1Text.trim();
+      setSavedNotes((prev) => {
+        const copia = [...prev];
+        copia[0] = texto;
+        return copia;
+      });
       setIsCheckpoint1Passed(true);
       setActiveModal(null);
     } else if (activeModal === 2 && checkpoint2Text.trim()) {
-      setSavedNotes((prev) => [prev[0] || '', checkpoint2Text.trim()]);
+      const texto = checkpoint2Text.trim();
+      setSavedNotes((prev) => {
+        const copia = [...prev];
+        if (!copia[0]) copia[0] = '';
+        copia[1] = texto;
+        return copia;
+      });
       setIsCheckpoint2Passed(true);
       setActiveModal(null);
     }
+  };
+
+  const agregarCitaAlCuaderno = (cita: string) => {
+    const limpia = cita.trim();
+    if (!limpia) return;
+    setSavedNotes((prev) => (prev.includes(limpia) ? prev : [...prev, limpia]));
   };
 
   return {
@@ -441,6 +461,7 @@ export function useLecturaAgora({
     handleGuardarEnNube,
     handleReiniciarTrabajo,
     handleEliminarTurno,
-    handleGuardarApunte
+    handleGuardarApunte,
+    agregarCitaAlCuaderno
   };
 }

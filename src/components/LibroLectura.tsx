@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode, type TouchEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import {
+  largoHoja,
+  MAX_CARACTERES_HOJA,
+  OBJETIVO_CARACTERES_HOJA,
+  partirEnHojasMinimas
+} from '../utils/paginacionLectura';
 
 export interface RecursoSubrayado {
   id: string;
   termino: string;
   resumen: string;
+  pagina?: number; // 0-based, opcional si quieres anclar la cita a una hoja
   media?:
     | { tipo: 'youtube'; videoId: string; titulo: string }
     | { tipo: 'imagen'; src: string; caption: string };
@@ -29,8 +36,6 @@ interface LibroLecturaProps {
   onIrAlAgora: () => void;
 }
 
-const OBJETIVO_CARACTERES_HOJA = 1800;
-const MAX_CARACTERES_HOJA = 2200;
 const DURACION_GIRO_ADELANTE_MS = 1350;
 const DURACION_GIRO_ATRAS_MS = 950;
 
@@ -38,6 +43,12 @@ interface EstadoHojaSaliente {
   index: number;
   dir: 'adelante' | 'atras';
   duracionMs: number;
+}
+
+interface RecursoPreparado {
+  recurso: RecursoSubrayado;
+  patron: string;
+  baseNorm: string;
 }
 
 function normalizarTexto(texto: string): string {
@@ -73,67 +84,24 @@ function construirPatronFlexible(termino: string): string {
   return escapadas.join('\\s+');
 }
 
+function resolverRecursoDesdeLista(
+  fragmento: string,
+  recursosPreparados: RecursoPreparado[]
+): RecursoSubrayado | undefined {
+  const fragNorm = normalizarTexto(fragmento);
+  const directa = recursosPreparados.find((item) => item.baseNorm === fragNorm);
+  if (directa) return directa.recurso;
+
+  return recursosPreparados.find(
+    (item) =>
+      fragNorm.startsWith(item.baseNorm.slice(0, Math.max(5, item.baseNorm.length - 2))) ||
+      item.baseNorm.startsWith(fragNorm.slice(0, Math.max(5, fragNorm.length - 2)))
+  )?.recurso;
+}
+
 function safeImageSrc(src: string): string {
   if (/%[0-9A-Fa-f]{2}/.test(src)) return src;
   return encodeURI(src);
-}
-
-function largoHoja(hoja: string[]): number {
-  return hoja.join('\n\n').trim().length;
-}
-
-function partirEnHojasMinimas(
-  parrafos: string[],
-  objetivoChars = OBJETIVO_CARACTERES_HOJA,
-  maxChars = MAX_CARACTERES_HOJA
-): string[][] {
-  const limpios = parrafos.map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (limpios.length === 0) return [[]];
-
-  const hojas: string[][] = [];
-  let hojaActual: string[] = [];
-  let charsActuales = 0;
-
-  for (const parrafo of limpios) {
-    const extra = hojaActual.length > 0 ? parrafo.length + 2 : parrafo.length;
-
-    if (hojaActual.length > 0 && charsActuales + extra > maxChars) {
-      hojas.push(hojaActual);
-      hojaActual = [parrafo];
-      charsActuales = parrafo.length;
-    } else {
-      hojaActual.push(parrafo);
-      charsActuales += extra;
-
-      if (charsActuales >= objetivoChars && parrafo.length < maxChars) {
-        hojas.push(hojaActual);
-        hojaActual = [];
-        charsActuales = 0;
-      }
-    }
-  }
-
-  if (hojaActual.length > 0) {
-    hojas.push(hojaActual);
-  }
-
-  if (hojas.length >= 2) {
-    const ultima = hojas[hojas.length - 1];
-    const penultima = hojas[hojas.length - 2];
-    const totalCombinado = largoHoja(penultima) + largoHoja(ultima) + 2;
-
-    if (totalCombinado <= maxChars + 250) {
-      hojas[hojas.length - 2] = [...penultima, ...ultima];
-      hojas.pop();
-    } else if (penultima.length > 1 && largoHoja(ultima) < objetivoChars * 0.35) {
-      const movido = penultima.pop();
-      if (movido) {
-        ultima.unshift(movido);
-      }
-    }
-  }
-
-  return hojas;
 }
 
 export default function LibroLectura({
@@ -161,11 +129,12 @@ export default function LibroLectura({
   } | null>(null);
   const [imagenesRotas, setImagenesRotas] = useState<Record<string, boolean>>({});
   const [toqueInicio, setToqueInicio] = useState<{ x: number; y: number } | null>(null);
+  const cuerpoHojaRef = useRef<HTMLDivElement | null>(null);
 
   const totalPaginas = hojas.length;
   const esUltimaPagina = paginaActual >= totalPaginas - 1;
 
-  const recursosPreparados = useMemo(() => {
+  const recursosPreparados = useMemo<RecursoPreparado[]>(() => {
     return [...recursos]
       .filter((r) => r.termino.trim().length > 0)
       .map((r) => ({
@@ -183,17 +152,21 @@ export default function LibroLectura({
     return new RegExp(`(?<![\\p{L}\\p{N}])(${union})(?![\\p{L}\\p{N}])`, 'giu');
   }, [recursosPreparados]);
 
-  const resolverRecurso = (fragmento: string): RecursoSubrayado | undefined => {
-    const fragNorm = normalizarTexto(fragmento);
-    const directa = recursosPreparados.find((item) => item.baseNorm === fragNorm);
-    if (directa) return directa.recurso;
+  const hojaDePrimerMatch = useMemo(() => {
+    const mapa = new Map<string, number>();
+    if (!regexConceptos) return mapa;
 
-    return recursosPreparados.find(
-      (item) =>
-        fragNorm.startsWith(item.baseNorm.slice(0, Math.max(5, item.baseNorm.length - 2))) ||
-        item.baseNorm.startsWith(fragNorm.slice(0, Math.max(5, fragNorm.length - 2)))
-    )?.recurso;
-  };
+    hojas.forEach((hoja, idxHoja) => {
+      const textoHoja = hoja.join('\n\n');
+      for (const match of textoHoja.matchAll(regexConceptos)) {
+        const recurso = resolverRecursoDesdeLista(match[0], recursosPreparados);
+        if (recurso && !mapa.has(recurso.id)) {
+          mapa.set(recurso.id, idxHoja);
+        }
+      }
+    });
+    return mapa;
+  }, [hojas, regexConceptos, recursosPreparados]);
 
   const renderizarParrafoConConceptos = (
     parrafo: string,
@@ -216,12 +189,12 @@ export default function LibroLectura({
         nodos.push(<span key={`t-${parrafoIdx}-${mIdx}`}>{parrafo.slice(cursor, inicio)}</span>);
       }
 
-      const recurso = resolverRecurso(textoMatch);
+      const recurso = resolverRecursoDesdeLista(textoMatch, recursosPreparados);
       if (!recurso) {
         nodos.push(<span key={`u-${parrafoIdx}-${mIdx}`}>{textoMatch}</span>);
       } else {
         coincididosEnHoja.add(recurso.id);
-        const clave = `p-${parrafoIdx}-r-${recurso.id}`;
+        const clave = `p-${parrafoIdx}-m-${mIdx}-i-${inicio}-r-${recurso.id}`;
         const estaAbierto = citaAbierta?.clave === clave;
 
         nodos.push(
@@ -261,6 +234,7 @@ export default function LibroLectura({
 
     setDireccion(dir);
     setCitaAbierta(null);
+    if (cuerpoHojaRef.current) cuerpoHojaRef.current.scrollTop = 0;
 
     if (dir === 'adelante') {
       setPaginaSaliente({ index: paginaActual, dir, duracionMs });
@@ -309,15 +283,27 @@ export default function LibroLectura({
   });
 
   const charsHojaActual = largoHoja(hojas[paginaActual] || []);
-  const hayParadojaEnHoja = paradojas.some((p) => p.pagina === paginaActual);
-  const coincididosEnHoja = new Set<string>();
+  const paradojasEnHoja = paradojas.filter((p) => p.pagina === paginaActual);
+  const hayParadojaEnHoja = paradojasEnHoja.length > 0;
 
+  const coincididosEnHoja = new Set<string>();
   const parrafosRenderizados = (hojas[paginaActual] || []).map((parrafo, idx) => ({
     idx,
     contenido: renderizarParrafoConConceptos(parrafo, idx, coincididosEnHoja)
   }));
 
-  const recursosSinSubrayar = recursos.filter((r) => !coincididosEnHoja.has(r.id));
+  const recursosDeEstaHoja = recursos.filter((r) => {
+    if (typeof r.pagina === 'number') {
+      return r.pagina === paginaActual;
+    }
+    const primeraHoja = hojaDePrimerMatch.get(r.id);
+    if (typeof primeraHoja === 'number') {
+      return primeraHoja === paginaActual;
+    }
+    return paginaActual === totalPaginas - 1;
+  });
+
+  const notasValidas = notasGuardadas.filter((n) => n && n.trim() !== '');
 
   const renderFichaCita = (recurso: RecursoSubrayado) => {
     const imgSrc = recurso.media?.tipo === 'imagen' ? safeImageSrc(recurso.media.src) : '';
@@ -327,7 +313,7 @@ export default function LibroLectura({
       <div
         role="region"
         aria-label={`Cita de ${recurso.termino}`}
-        className="fixed inset-x-3 bottom-3 z-40 sheet-cita-movil md:static md:max-h-none md:overflow-visible rounded-sm border border-stone-300/90 bg-parchment/95 backdrop-blur-md text-ink p-4 space-y-3 shadow-2xl md:shadow-xl"
+        className="fixed inset-x-3 bottom-3 z-40 sheet-cita-movil md:static md:max-h-80 md:overflow-y-auto rounded-sm border border-stone-300/90 bg-parchment/95 backdrop-blur-md text-ink p-4 space-y-3 shadow-2xl md:shadow-xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -359,7 +345,7 @@ export default function LibroLectura({
                   onError={() =>
                     setImagenesRotas((prev) => ({ ...prev, [recurso.id]: true }))
                   }
-                  className="w-full max-h-56 md:max-h-72 object-contain rounded-sm"
+                  className="w-full max-h-56 md:max-h-64 object-contain rounded-sm"
                 />
               ) : (
                 <p className="text-xs font-sans text-amber-200/90 text-center px-3 py-6">
@@ -418,13 +404,13 @@ export default function LibroLectura({
           <div
             aria-hidden="true"
             style={{ animationDuration: `${paginaSaliente.duracionMs}ms` }}
-            className={`pointer-events-none absolute inset-0 z-20 rounded-sm hoja-blur-lectura hoja-3d-lomo px-4 py-5 md:px-8 md:py-7 flex flex-col justify-between ${
+            className={`pointer-events-none absolute inset-0 z-20 rounded-sm hoja-dimension-estandar hoja-blur-lectura hoja-3d-lomo px-4 py-5 md:px-8 md:py-7 flex flex-col justify-between overflow-hidden ${
               paginaSaliente.dir === 'adelante'
                 ? 'hoja-girando-adelante'
                 : 'hoja-girando-atras'
             }`}
           >
-            <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] gap-4 lg:gap-6 items-start bg-transparent">
+            <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] gap-4 lg:gap-6 items-start bg-transparent flex-1 min-h-0 overflow-hidden">
               <div className="hidden lg:flex flex-col gap-2 text-[10px] font-sans uppercase tracking-widest text-stone-700/80">
                 <span>Paradoja 1</span>
                 <span>Paradoja 2</span>
@@ -440,8 +426,8 @@ export default function LibroLectura({
                 ))}
               </div>
             </div>
-            <footer className="mt-6 pt-3 border-t border-stone-400/35 flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-700">
-              <span>Notas fijadas: {notasGuardadas.length}</span>
+            <footer className="mt-4 pt-3 border-t border-stone-400/35 flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-700 flex-shrink-0">
+              <span>Notas fijadas: {notasValidas.length}</span>
               <span>p. {paginaSaliente.index + 1}</span>
             </footer>
           </div>
@@ -455,13 +441,13 @@ export default function LibroLectura({
                 ? `entradaHojaSuave ${DURACION_GIRO_ADELANTE_MS}ms ease-out`
                 : undefined
           }}
-          className="relative rounded-sm hoja-blur-lectura hoja-3d-lomo px-4 py-5 md:px-8 md:py-7 min-h-[380px] flex flex-col justify-between"
+          className="relative rounded-sm hoja-dimension-estandar hoja-blur-lectura hoja-3d-lomo px-4 py-5 md:px-8 md:py-7 flex flex-col justify-between overflow-hidden"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] gap-4 lg:gap-6 items-start bg-transparent">
+          <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] gap-4 lg:gap-6 items-start bg-transparent flex-1 min-h-0">
             {onAbrirParadoja && (
               <nav
                 aria-label="Paradojas del capítulo"
-                className="flex flex-row overflow-x-auto lg:flex-col gap-2 lg:sticky lg:top-4 self-start pb-1 lg:pb-0"
+                className="flex flex-row overflow-x-auto lg:flex-col gap-2 lg:sticky lg:top-0 self-start pb-1 lg:pb-0 flex-shrink-0"
               >
                 <button
                   type="button"
@@ -488,7 +474,10 @@ export default function LibroLectura({
               </nav>
             )}
 
-            <div className="max-w-3xl space-y-5 bg-transparent">
+            <div
+              ref={cuerpoHojaRef}
+              className="max-w-3xl space-y-5 bg-transparent h-full overflow-y-auto pr-1"
+            >
               {parrafosRenderizados.map(({ idx, contenido }) => {
                 const claveParrafo = `p-${idx}-`;
                 const desplegableAqui = citaAbierta?.clave.startsWith(claveParrafo);
@@ -504,13 +493,13 @@ export default function LibroLectura({
                 );
               })}
 
-              {recursosSinSubrayar.length > 0 && (
+              {recursosDeEstaHoja.length > 0 && (
                 <div className="pt-3 border-t border-stone-500/30 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[10px] font-sans uppercase tracking-[0.18em] text-stone-800 font-semibold">
-                      Otras citas del capítulo:
+                      Notas de esta hoja:
                     </span>
-                    {recursosSinSubrayar.map((recurso) => {
+                    {recursosDeEstaHoja.map((recurso) => {
                       const clave = `extra-${recurso.id}`;
                       const activa = citaAbierta?.clave === clave;
                       return (
@@ -534,10 +523,28 @@ export default function LibroLectura({
                     renderFichaCita(citaAbierta.recurso)}
                 </div>
               )}
+
+              {notasValidas.length > 0 && (
+                <div className="pt-3 border-t border-stone-500/25 space-y-1.5">
+                  <span className="text-[10px] font-sans uppercase tracking-[0.18em] text-stone-800 font-semibold block">
+                    Notas fijadas ({notasValidas.length}):
+                  </span>
+                  <ul className="space-y-1 text-xs font-serif text-stone-800">
+                    {notasValidas.map((nota, i) => (
+                      <li
+                        key={`${i}-${nota.slice(0, 24)}`}
+                        className="bg-parchment/70 px-2.5 py-1.5 rounded-sm border border-stone-600/20"
+                      >
+                        {nota}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="mt-8 pt-4 border-t border-stone-400/35 flex flex-col gap-3">
+          <div className="mt-4 pt-3 border-t border-stone-400/35 flex flex-col gap-2.5 flex-shrink-0">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-sans">
               <button
                 type="button"
@@ -574,8 +581,10 @@ export default function LibroLectura({
 
             <footer className="flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-700">
               <span>
-                {hayParadojaEnHoja ? 'Paradoja en esta hoja · ' : ''}
-                Notas fijadas: {notasGuardadas.length}
+                {hayParadojaEnHoja
+                  ? `${paradojasEnHoja.map((p) => p.titulo).join(' · ')} · `
+                  : ''}
+                Notas fijadas: {notasValidas.length}
               </span>
               <span>
                 {charsHojaActual} car. · p. {paginaActual + 1}

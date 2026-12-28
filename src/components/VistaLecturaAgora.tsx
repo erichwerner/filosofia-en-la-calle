@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Borrador } from '../services/dbService';
 import { useLecturaAgora, type Capitulo } from '../hooks/useLecturaAgora';
 import { cargarGlosarioCapitulo, type TerminoGlosario } from '../data/capitulos';
+import { partirEnHojasMinimas } from '../utils/paginacionLectura';
 
 import LibroLectura, {
   type NotaParadoja,
@@ -21,7 +22,13 @@ interface VistaLecturaAgoraProps {
   onCambiarCapitulo: () => void;
 }
 
-const OBJETIVO_CARACTERES_HOJA = 1800;
+function normalizarParaBusqueda(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 export default function VistaLecturaAgora({
   capituloActual,
@@ -66,7 +73,8 @@ export default function VistaLecturaAgora({
     handleGuardarEnNube,
     handleReiniciarTrabajo,
     handleEliminarTurno,
-    handleGuardarApunte
+    handleGuardarApunte,
+    agregarCitaAlCuaderno
   } = useLecturaAgora({ capituloActual, borradorInicial, onCambiarCapitulo });
 
   const [glosarioCapitulo, setGlosarioCapitulo] = useState<TerminoGlosario[]>([]);
@@ -98,32 +106,57 @@ export default function VistaLecturaAgora({
     return raw.length > 0 ? raw : ['Este capítulo aún no tiene texto cargado.'];
   }, [textoCapitulo]);
 
-  // Adapta el glosario del capítulo a los recursos de apoyo de LibroLectura
-  const recursosCapitulo = useMemo<RecursoSubrayado[]>(() => {
-    return glosarioCapitulo.map((item, idx) => ({
-      id: `glosario-${capituloActual.id}-${idx}-${item.term}`,
-      termino: item.title || item.term,
-      resumen: item.deepDive || item.description,
-      media: item.youtubeId
-        ? {
-            tipo: 'youtube',
-            videoId: item.youtubeId,
-            titulo: item.title || item.term
-          }
-        : item.imageUrl
-          ? {
-              tipo: 'imagen',
-              src: item.imageUrl,
-              caption: item.description || item.title || item.term
-            }
-          : undefined
-    }));
-  }, [capituloActual.id, glosarioCapitulo]);
+  // Hojas reales calculadas con el mismo criterio de paginación de LibroLectura
+  const hojasReales = useMemo(
+    () => partirEnHojasMinimas(parrafosCapitulo),
+    [parrafosCapitulo]
+  );
 
-  // Distribuye las dos paradojas del capítulo según el largo real estimado en hojas
+  // Adapta el glosario del capítulo y ancla cada recurso a su hoja real (0-based)
+  const recursosCapitulo = useMemo<RecursoSubrayado[]>(() => {
+    const totalHojas = Math.max(1, hojasReales.length);
+
+    return glosarioCapitulo.map((item, idx) => {
+      const termino = item.title || item.term;
+      const baseTermino = normalizarParaBusqueda(
+        termino.replace(/\(.*?\)/g, '').split(':')[0]
+      );
+
+      const hojaMatch =
+        baseTermino.length >= 3
+          ? hojasReales.findIndex((hoja) =>
+              normalizarParaBusqueda(hoja.join('\n\n')).includes(baseTermino)
+            )
+          : -1;
+
+      const paginaAsignada =
+        hojaMatch >= 0 ? hojaMatch : Math.min(totalHojas - 1, idx % totalHojas);
+
+      return {
+        id: `glosario-${capituloActual.id}-${idx}-${item.term}`,
+        termino,
+        resumen: item.deepDive || item.description,
+        pagina: paginaAsignada,
+        media: item.youtubeId
+          ? {
+              tipo: 'youtube',
+              videoId: item.youtubeId,
+              titulo: termino
+            }
+          : item.imageUrl
+            ? {
+                tipo: 'imagen',
+                src: item.imageUrl,
+                caption: item.description || termino
+              }
+            : undefined
+      };
+    });
+  }, [capituloActual.id, glosarioCapitulo, hojasReales]);
+
+  // Distribuye las dos paradojas según el número real de hojas
   const paradojasCapitulo = useMemo<NotaParadoja[]>(() => {
-    const largoTotal = parrafosCapitulo.join('\n\n').length;
-    const totalHojas = Math.max(1, Math.ceil(largoTotal / OBJETIVO_CARACTERES_HOJA));
+    const totalHojas = hojasReales.length;
     const hojaParadoja1 = totalHojas >= 3 ? Math.floor(totalHojas * 0.25) : 0;
     const hojaParadoja2 =
       totalHojas >= 2
@@ -148,7 +181,7 @@ export default function VistaLecturaAgora({
           'Si aplicamos esta segunda propuesta sin límites para lograr un buen resultado, ¿en qué situación concreta terminaríamos cometiendo una injusticia o perjudicando a alguien que no lo merece?'
       }
     ];
-  }, [capituloActual.asalto1, capituloActual.asalto2, parrafosCapitulo]);
+  }, [capituloActual.asalto1, capituloActual.asalto2, hojasReales.length]);
 
   const handleIrAlAgoraDesdeLibro = () => {
     if (isClosing) {
@@ -166,13 +199,20 @@ export default function VistaLecturaAgora({
   const handleGuardarNotaDesdeLibro = (nota: string) => {
     const texto = nota.trim();
     if (!texto) return;
-    if (!isCheckpoint1Passed) {
+
+    if (!isCheckpoint1Passed && !checkpoint1Text.trim()) {
       setCheckpoint1Text(texto);
       setActiveModal(1);
-    } else {
+      return;
+    }
+
+    if (!isCheckpoint2Passed && !checkpoint2Text.trim()) {
       setCheckpoint2Text(texto);
       setActiveModal(2);
+      return;
     }
+
+    agregarCitaAlCuaderno(texto);
   };
 
   const esModoLectura = !showChat && !isClosing;
