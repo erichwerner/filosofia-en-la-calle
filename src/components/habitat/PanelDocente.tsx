@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useMemo, type FormEvent } from 'react';
 import {
   crearCurso,
   obtenerCursosDocente,
@@ -58,13 +58,16 @@ export default function PanelDocente({ perfil, onEntrarComoEstudiante }: PanelDo
   const [cursos, setCursos] = useState<Curso[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [filtroCurso, setFiltroCurso] = useState('');
 
   // Formulario: Curso + Nombre del estudiante + Clave
   const [cursoInput, setCursoInput] = useState('');
   const [nombreEstudiante, setNombreEstudiante] = useState('');
   const [claveOpcional, setClaveOpcional] = useState('');
   const [creando, setCreando] = useState(false);
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
 
   useEffect(() => {
     let montado = true;
@@ -85,15 +88,22 @@ export default function PanelDocente({ perfil, onEntrarComoEstudiante }: PanelDo
     };
   }, [perfil.uid, esAdmin]);
 
+  const cursosFiltrados = useMemo(() => {
+    const q = filtroCurso.trim().toUpperCase();
+    if (!q) return cursos;
+    return cursos.filter((c) => c.grupo.toUpperCase().includes(q));
+  }, [cursos, filtroCurso]);
+
   const handleAgregarEstudiante = async (e: FormEvent) => {
     e.preventDefault();
     const grupoNormalizado = cursoInput.trim().toUpperCase();
-    if (!grupoNormalizado || !nombreEstudiante.trim()) return;
+    const nombreLimpio = nombreEstudiante.trim();
+    if (!grupoNormalizado || !nombreLimpio) return;
 
     setCreando(true);
     setError('');
+    setAviso('');
     try {
-      // Si el curso ya existe, lo reutilizamos; si no, lo creamos automáticamente
       let cursoDestino = cursos.find((c) => c.grupo.toUpperCase() === grupoNormalizado);
 
       if (!cursoDestino) {
@@ -105,13 +115,14 @@ export default function PanelDocente({ perfil, onEntrarComoEstudiante }: PanelDo
         perfil.uid,
         cursoDestino.id,
         cursoDestino.grupo,
-        nombreEstudiante,
-        claveOpcional
+        nombreLimpio,
+        claveOpcional.trim()
       );
 
       setNombreEstudiante('');
       setClaveOpcional('');
       setRefreshKey((prev) => prev + 1);
+      setAviso(`Estudiante "${nombreLimpio}" registrado en ${cursoDestino.grupo}.`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error al registrar al estudiante.');
     } finally {
@@ -123,18 +134,33 @@ export default function PanelDocente({ perfil, onEntrarComoEstudiante }: PanelDo
     if (!window.confirm(`¿Eliminar el curso "${curso.grupo}"? Esta acción no se puede deshacer.`)) {
       return;
     }
+    setEliminandoId(curso.id);
+    setError('');
+    setAviso('');
     try {
       await eliminarCurso(curso.id);
       setCursos((prev) => prev.filter((c) => c.id !== curso.id));
+      setAviso(`Curso "${curso.grupo}" eliminado.`);
     } catch (err) {
       console.error(err);
       setError('No se pudo eliminar el curso.');
+    } finally {
+      setEliminandoId(null);
     }
   };
 
-  const copiarClave = (clave: string) => {
-    navigator.clipboard.writeText(clave);
-    alert(`Clave "${clave}" copiada al portapapeles.`);
+  const copiarClave = async (clave: string) => {
+    setError('');
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(clave);
+        setAviso(`Clave "${clave}" copiada al portapapeles.`);
+      } else {
+        setAviso(`Clave: ${clave}`);
+      }
+    } catch {
+      setAviso(`No se pudo copiar automáticamente. Clave: ${clave}`);
+    }
   };
 
   return (
@@ -191,6 +217,7 @@ export default function PanelDocente({ perfil, onEntrarComoEstudiante }: PanelDo
               value={cursoInput}
               onChange={(e) => setCursoInput(e.target.value)}
               placeholder="Curso (ej: 3°A, 4°B)"
+              aria-label="Curso"
               className="w-full border border-stone-300 rounded-sm px-4 py-2.5 text-sm font-sans uppercase focus:outline-none focus:border-crimson"
               required
             />
@@ -206,6 +233,7 @@ export default function PanelDocente({ perfil, onEntrarComoEstudiante }: PanelDo
             value={nombreEstudiante}
             onChange={(e) => setNombreEstudiante(e.target.value)}
             placeholder="Nombre del estudiante"
+            aria-label="Nombre del estudiante"
             className="border border-stone-300 rounded-sm px-4 py-2.5 text-sm font-sans focus:outline-none focus:border-crimson"
             required
           />
@@ -215,6 +243,7 @@ export default function PanelDocente({ perfil, onEntrarComoEstudiante }: PanelDo
             value={claveOpcional}
             onChange={(e) => setClaveOpcional(e.target.value)}
             placeholder="Clave (opcional, se genera sola)"
+            aria-label="Clave opcional"
             className="border border-stone-300 rounded-sm px-4 py-2.5 text-sm font-sans uppercase focus:outline-none focus:border-crimson"
           />
 
@@ -226,26 +255,60 @@ export default function PanelDocente({ perfil, onEntrarComoEstudiante }: PanelDo
             {creando ? 'Registrando...' : 'Agregar Estudiante'}
           </button>
         </div>
-        {error && <p className="text-crimson text-xs mt-3 font-sans">{error}</p>}
+        {aviso && (
+          <p role="status" className="text-emerald-800 text-xs mt-3 font-sans">
+            {aviso}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-crimson text-xs mt-3 font-sans">
+            {error}
+          </p>
+        )}
       </form>
 
-      {/* LISTA DE CURSOS */}
+      {/* FILTRO Y LISTA DE CURSOS */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <h2 className="font-display text-lg text-ink">
+          Cursos activos ({cursosFiltrados.length}
+          {filtroCurso.trim() ? ` de ${cursos.length}` : ''})
+        </h2>
+        {cursos.length > 1 && (
+          <input
+            type="search"
+            value={filtroCurso}
+            onChange={(e) => setFiltroCurso(e.target.value)}
+            placeholder="Filtrar por grupo (ej. 3°A)..."
+            aria-label="Filtrar por grupo"
+            className="border border-stone-300 bg-white/90 rounded-sm px-3 py-1.5 text-xs font-sans focus:outline-none focus:border-crimson"
+          />
+        )}
+      </div>
+
       {loading ? (
         <p className="text-stone-500 font-serif italic">Cargando cursos...</p>
       ) : cursos.length === 0 ? (
         <p className="text-stone-500 font-serif italic">
           Aún no hay cursos. Registra a tu primer estudiante arriba y el curso se creará automáticamente.
         </p>
+      ) : cursosFiltrados.length === 0 ? (
+        <p className="text-stone-500 font-serif italic">
+          No hay cursos que coincidan con &ldquo;{filtroCurso.trim()}&rdquo;.
+        </p>
       ) : (
         <div className="space-y-6">
-          {cursos.map((curso) => (
-            <TarjetaCurso
+          {cursosFiltrados.map((curso) => (
+            <div
               key={curso.id}
-              curso={curso}
-              refreshKey={refreshKey}
-              onCopiarClave={copiarClave}
-              onEliminarCurso={handleEliminarCurso}
-            />
+              className={eliminandoId === curso.id ? 'opacity-60 pointer-events-none' : ''}
+            >
+              <TarjetaCurso
+                curso={curso}
+                refreshKey={refreshKey}
+                onCopiarClave={copiarClave}
+                onEliminarCurso={handleEliminarCurso}
+              />
+            </div>
           ))}
         </div>
       )}

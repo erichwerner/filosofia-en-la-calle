@@ -29,7 +29,7 @@ export const capitulo10: TerminoGlosario[] = [
     term: 'Las vidas posibles de Mr. Nobody',
     title: 'Las vidas posibles de Mr. Nobody',
     category: 'Cine',
-    youtubeId: '77oMy5wLrUM',
+    youtubeId: 'MqIsJuqWy8w',
     description: 'Película belga dirigida por Jaco Van Dormael (2009).',
     deepDive: 'Plasma visualmente la teoría existencialista de Kierkegaard mostrando a un hombre de 120 años que, en su lecho de muerte, visualiza todas las vidas alternativas que habría experimentado de haber tomado decisiones diferentes a lo largo de su existencia.'
   },
@@ -61,7 +61,7 @@ export const capitulo10: TerminoGlosario[] = [
     term: 'Sócrates',
     title: 'Sócrates',
     category: 'Filosofía',
-    imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a4/Socrates_Louvre.jpg',
+     youtubeId: 'YduLzweRXjk',
     description: 'Filósofo clásico ateniense, maestro de Platón.',
     deepDive: 'Sirve de arquetipo para el personaje del sabio callejero en la película "El guerrero pacífico", demostrando la idea platónica de que a veces necesitamos de la guía de un maestro para encontrar los principios que deben regir nuestra vida.'
   },

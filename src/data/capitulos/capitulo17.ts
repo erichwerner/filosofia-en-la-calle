@@ -174,7 +174,7 @@ export const capitulo17: TerminoGlosario[] = [
     term: 'Kant',
     title: 'Immanuel Kant',
     category: 'Filosofía',
-    imageUrl: '/imagenes/kant.jpg',
+    imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/43/Immanuel_Kant_%28painted_portrait%29.jpg',
     description: 'Filósofo alemán de la Ilustración.',
     deepDive: 'Zanjó la discusión clásica argumentando que debatir sobre un único camino hacia la felicidad es absurdo. Para Kant, al tener cada persona caracteres e inclinaciones diferentes, es imposible establecer un ideal de felicidad que sea universalmente válido para todos.'
   },

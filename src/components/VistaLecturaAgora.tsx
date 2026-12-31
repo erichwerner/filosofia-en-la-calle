@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Borrador } from '../services/dbService';
 import { useLecturaAgora, type Capitulo } from '../hooks/useLecturaAgora';
-import { cargarGlosarioCapitulo, type TerminoGlosario } from '../data/capitulos';
+import { cargarGlosarioCapitulo, type TerminoGlosario } from '../data/glosario';
 import { partirEnHojasMinimas } from '../utils/paginacionLectura';
 
 import LibroLectura, {
@@ -78,6 +78,7 @@ export default function VistaLecturaAgora({
   } = useLecturaAgora({ capituloActual, borradorInicial, onCambiarCapitulo });
 
   const [glosarioCapitulo, setGlosarioCapitulo] = useState<TerminoGlosario[]>([]);
+  const [avisoParadojas, setAvisoParadojas] = useState('');
 
   useEffect(() => {
     let cancelado = false;
@@ -96,7 +97,6 @@ export default function VistaLecturaAgora({
     };
   }, [capituloActual.id]);
 
-  // Divide el texto del capítulo en párrafos limpios para las hojas 3D
   const parrafosCapitulo = useMemo(() => {
     const raw = (textoCapitulo || '')
       .replace(/<[^>]+>/g, '\n')
@@ -106,13 +106,11 @@ export default function VistaLecturaAgora({
     return raw.length > 0 ? raw : ['Este capítulo aún no tiene texto cargado.'];
   }, [textoCapitulo]);
 
-  // Hojas reales calculadas con el mismo criterio de paginación de LibroLectura
   const hojasReales = useMemo(
     () => partirEnHojasMinimas(parrafosCapitulo),
     [parrafosCapitulo]
   );
 
-  // Adapta el glosario del capítulo y ancla cada recurso a su hoja real (0-based)
   const recursosCapitulo = useMemo<RecursoSubrayado[]>(() => {
     const totalHojas = Math.max(1, hojasReales.length);
 
@@ -154,14 +152,38 @@ export default function VistaLecturaAgora({
     });
   }, [capituloActual.id, glosarioCapitulo, hojasReales]);
 
-  // Distribuye las dos paradojas según el número real de hojas
+  // Paradoja 1 ~1/2 del texto; Paradoja 2 ~3/4 del texto
   const paradojasCapitulo = useMemo<NotaParadoja[]>(() => {
     const totalHojas = hojasReales.length;
-    const hojaParadoja1 = totalHojas >= 3 ? Math.floor(totalHojas * 0.25) : 0;
-    const hojaParadoja2 =
-      totalHojas >= 2
-        ? Math.min(totalHojas - 1, Math.max(hojaParadoja1 + 1, Math.floor(totalHojas * 0.7)))
-        : 0;
+    if (totalHojas <= 1) {
+      return [
+        {
+          id: 'paradoja-1',
+          pagina: 0,
+          titulo: 'Paradoja 1',
+          pregunta:
+            capituloActual.asalto1 ||
+            'Imagina una situación real donde cumplir esta primera postura al pie de la letra provoque un resultado absurdo, dañino o contrario a su propio sentido. ¿Cuál sería ese caso?'
+        },
+        {
+          id: 'paradoja-2',
+          pagina: 0,
+          titulo: 'Paradoja 2',
+          pregunta:
+            capituloActual.asalto2 ||
+            'Si aplicamos esta segunda propuesta sin límites para lograr un buen resultado, ¿en qué situación concreta terminaríamos cometiendo una injusticia o perjudicando a alguien que no lo merece?'
+        }
+      ];
+    }
+
+    const hojaParadoja1 = Math.max(
+      0,
+      Math.min(totalHojas - 2, Math.floor(totalHojas * 0.5))
+    );
+    const hojaParadoja2 = Math.max(
+      hojaParadoja1 + 1,
+      Math.min(totalHojas - 1, Math.floor(totalHojas * 0.75))
+    );
 
     return [
       {
@@ -183,12 +205,47 @@ export default function VistaLecturaAgora({
     ];
   }, [capituloActual.asalto1, capituloActual.asalto2, hojasReales.length]);
 
+  const paradoja1Lista = Boolean(checkpoint1Text.trim());
+  const paradoja2Lista = Boolean(checkpoint2Text.trim());
+  const paradojasCompletas = paradoja1Lista && paradoja2Lista;
+
+  const exigirParadojasAntesDeAgora = (): boolean => {
+    if (!paradoja1Lista) {
+      setAvisoParadojas('Debes proponer una respuesta para la Paradoja 1 antes de ir al Ágora.');
+      setActiveModal(1);
+      return false;
+    }
+    if (!paradoja2Lista) {
+      setAvisoParadojas('Debes proponer una respuesta para la Paradoja 2 antes de ir al Ágora.');
+      setActiveModal(2);
+      return false;
+    }
+    setAvisoParadojas('');
+    return true;
+  };
+
+  const abrirAgoraSeguro = () => {
+    if (isClosing) {
+      setIsClosing(false);
+      setShowChat(true);
+      return;
+    }
+    if (!showChat && !hasInitializedDebate) {
+      if (!exigirParadojasAntesDeAgora()) return;
+      iniciarDebateAutomatico();
+      return;
+    }
+    if (!showChat && !exigirParadojasAntesDeAgora()) return;
+    setShowChat(!showChat);
+  };
+
   const handleIrAlAgoraDesdeLibro = () => {
     if (isClosing) {
       setIsClosing(false);
       setShowChat(true);
       return;
     }
+    if (!exigirParadojasAntesDeAgora()) return;
     if (!hasInitializedDebate) {
       iniciarDebateAutomatico();
     } else {
@@ -196,26 +253,29 @@ export default function VistaLecturaAgora({
     }
   };
 
+  // Solo guarda citas/notas del cuaderno; las paradojas se gestionan en el overlay de LibroLectura
   const handleGuardarNotaDesdeLibro = (nota: string) => {
     const texto = nota.trim();
     if (!texto) return;
-
-    if (!isCheckpoint1Passed && !checkpoint1Text.trim()) {
-      setCheckpoint1Text(texto);
-      setActiveModal(1);
-      return;
-    }
-
-    if (!isCheckpoint2Passed && !checkpoint2Text.trim()) {
-      setCheckpoint2Text(texto);
-      setActiveModal(2);
-      return;
-    }
-
     agregarCitaAlCuaderno(texto);
   };
 
+  const handleConfirmarParadojaDesdeLibro = (num: 1 | 2, respuesta: string) => {
+    if (num === 1) setCheckpoint1Text(respuesta);
+    if (num === 2) setCheckpoint2Text(respuesta);
+    setAvisoParadojas('');
+  };
+
   const esModoLectura = !showChat && !isClosing;
+  const notasValidas = savedNotes.filter((n) => n && n.trim() !== '');
+  const asaltosConstruidos = [
+    checkpoint1Text.trim(),
+    checkpoint2Text.trim(),
+    ...notasValidas
+  ].filter(Boolean);
+
+  const asaltosParaProtocolo =
+    asaltosConstruidos.length > 0 ? asaltosConstruidos : notasValidas;
 
   return (
     <>
@@ -235,6 +295,7 @@ export default function VistaLecturaAgora({
         >
           <div>
             <button
+              type="button"
               onClick={handleReiniciarTrabajo}
               className={`mb-4 transition-colors font-sans text-xs tracking-widest uppercase flex items-center gap-2 group ${
                 esModoLectura
@@ -275,16 +336,9 @@ export default function VistaLecturaAgora({
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full lg:w-auto">
             <button
-              disabled={!canGoToAgora && !showChat && !hasInitializedDebate}
-              onClick={() => {
-                if (isClosing) {
-                  setIsClosing(false);
-                  setShowChat(true);
-                  return;
-                }
-                if (!showChat && !hasInitializedDebate) iniciarDebateAutomatico();
-                else setShowChat(!showChat);
-              }}
+              type="button"
+              disabled={!canGoToAgora && !showChat && !hasInitializedDebate && !paradojasCompletas}
+              onClick={abrirAgoraSeguro}
               className={`px-6 py-3 border font-sans text-xs tracking-widest uppercase rounded-sm transition-colors shadow-sm flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
                 showChat || isClosing
                   ? 'border-crimson text-crimson hover:bg-crimson hover:text-white'
@@ -302,13 +356,22 @@ export default function VistaLecturaAgora({
           </div>
         </header>
 
+        {avisoParadojas && esModoLectura && (
+          <div
+            role="alert"
+            className="mx-8 lg:mx-16 mt-4 px-4 py-2.5 bg-amber-50 border border-amber-300 text-crimson text-xs font-sans rounded-sm"
+          >
+            {avisoParadojas}
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-10 scroll-smooth bg-transparent flex flex-col relative print:overflow-visible print:p-0 print:bg-white">
           {isClosing ? (
             <FichaProtocoloOralidad
               tituloCapitulo={capituloActual.title}
               reto={capituloActual.challenge}
               reflexionInicial={chapterReflection}
-              asaltos={savedNotes.filter((n) => n && n.trim() !== '')}
+              asaltos={asaltosParaProtocolo}
               debateTurns={debateTurns}
               finalConclusion={finalConclusion}
               setFinalConclusion={setFinalConclusion}
@@ -323,13 +386,18 @@ export default function VistaLecturaAgora({
             />
           ) : !showChat ? (
             <LibroLectura
+              key={capituloActual.id}
               titulo={capituloActual.title}
               parrafos={parrafosCapitulo}
               recursos={recursosCapitulo}
               paradojas={paradojasCapitulo}
-              paradoja1Resuelta={isCheckpoint1Passed}
-              paradoja2Resuelta={isCheckpoint2Passed}
-              onAbrirParadoja={(num) => setActiveModal(num)}
+              paradoja1Resuelta={paradoja1Lista}
+              paradoja2Resuelta={paradoja2Lista}
+              paradoja1Texto={checkpoint1Text}
+              paradoja2Texto={checkpoint2Text}
+              onChangeParadoja1={(val) => setCheckpoint1Text(val)}
+              onChangeParadoja2={(val) => setCheckpoint2Text(val)}
+              onConfirmarParadoja={handleConfirmarParadojaDesdeLibro}
               notasGuardadas={savedNotes}
               onGuardarNota={handleGuardarNotaDesdeLibro}
               onIrAlAgora={handleIrAlAgoraDesdeLibro}
@@ -376,7 +444,10 @@ export default function VistaLecturaAgora({
           onTextoChange={(val) =>
             activeModal === 1 ? setCheckpoint1Text(val) : setCheckpoint2Text(val)
           }
-          onGuardar={handleGuardarApunte}
+          onGuardar={(...args) => {
+            setAvisoParadojas('');
+            return handleGuardarApunte(...args);
+          }}
           onCerrar={() => setActiveModal(null)}
         />
       )}

@@ -13,7 +13,7 @@ export const capitulo28: TerminoGlosario[] = [
     term: 'Black Mirror',
     title: 'Black Mirror',
     category: 'Arte',
-    imageUrl: '/imagenes/black_mirror.jpg',
+    youtubeId: 'rqJfoH1vfOg',
     description: 'Serie creada en 2011 que reflexiona sobre los avances de la ciencia y la tecnología.',
     deepDive: 'El texto la menciona para invitar a reflexionar no sobre si "podemos" desarrollar una determinada tecnología intrusiva de control, sino sobre si éticamente "debemos" hacerlo y cuáles son los límites del progreso científico.'
   },
@@ -53,7 +53,7 @@ export const capitulo28: TerminoGlosario[] = [
     term: 'República Islámica de Irán',
     title: 'República Islámica de Irán',
     category: 'Historia',
-    imageUrl: '/imagenes/republica_islamica_de_iran.jpg',
+    imageUrl: '/imagenes/iran.jpg',
     description: 'Estado mencionado como ejemplo de la primera etapa del desarrollo social de Comte.',
     deepDive: 'Ilustra lo que Comte definía como la "etapa religiosa" de una sociedad, donde la autoridad mantiene un poder absoluto y busca el orden a costa de impedir el progreso tecnocientífico.'
   },

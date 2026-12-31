@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type TouchEvent
+} from 'react';
 import {
   largoHoja,
   MAX_CARACTERES_HOJA,
@@ -34,6 +42,12 @@ interface LibroLecturaProps {
   notasGuardadas: string[];
   onGuardarNota: (nota: string) => void;
   onIrAlAgora: () => void;
+  // Opcionales para edición final sincronizada con VistaLecturaAgora
+  paradoja1Texto?: string;
+  paradoja2Texto?: string;
+  onChangeParadoja1?: (valor: string) => void;
+  onChangeParadoja2?: (valor: string) => void;
+  onConfirmarParadoja?: (numero: 1 | 2, respuesta: string) => void;
 }
 
 const DURACION_GIRO_ADELANTE_MS = 1350;
@@ -49,6 +63,12 @@ interface RecursoPreparado {
   recurso: RecursoSubrayado;
   patron: string;
   baseNorm: string;
+}
+
+interface ParadojaSorpresaActiva {
+  numero: 1 | 2;
+  destinoPagina: number | 'agora';
+  paradoja: NotaParadoja;
 }
 
 function normalizarTexto(texto: string): string {
@@ -111,10 +131,14 @@ export default function LibroLectura({
   paradojas = [],
   paradoja1Resuelta = false,
   paradoja2Resuelta = false,
-  onAbrirParadoja,
   notasGuardadas,
   onGuardarNota,
-  onIrAlAgora
+  onIrAlAgora,
+  paradoja1Texto = '',
+  paradoja2Texto = '',
+  onChangeParadoja1,
+  onChangeParadoja2,
+  onConfirmarParadoja
 }: LibroLecturaProps) {
   const hojas = useMemo(
     () => partirEnHojasMinimas(parrafos, OBJETIVO_CARACTERES_HOJA, MAX_CARACTERES_HOJA),
@@ -130,9 +154,65 @@ export default function LibroLectura({
   const [imagenesRotas, setImagenesRotas] = useState<Record<string, boolean>>({});
   const [toqueInicio, setToqueInicio] = useState<{ x: number; y: number } | null>(null);
   const cuerpoHojaRef = useRef<HTMLDivElement | null>(null);
+  const bloqueoDisparoRef = useRef(false);
+
+  // Overrides locales sin sincronizar props en useEffect
+  const [overridesRespuestas, setOverridesRespuestas] = useState<{
+    1?: string;
+    2?: string;
+  }>({});
+  const [resueltasLocales, setResueltasLocales] = useState<{ 1: boolean; 2: boolean }>({
+    1: false,
+    2: false
+  });
+  const [overlayParadoja, setOverlayParadoja] = useState<ParadojaSorpresaActiva | null>(null);
+  const [borradorOverlay, setBorradorOverlay] = useState('');
+  const [errorOverlay, setErrorOverlay] = useState('');
+
+  const respuestasLocales = useMemo(
+    () => ({
+      1: overridesRespuestas[1] ?? paradoja1Texto,
+      2: overridesRespuestas[2] ?? paradoja2Texto
+    }),
+    [overridesRespuestas, paradoja1Texto, paradoja2Texto]
+  );
+
+  const notasValidas = useMemo(
+    () => notasGuardadas.filter((n) => n && n.trim() !== ''),
+    [notasGuardadas]
+  );
 
   const totalPaginas = hojas.length;
   const esUltimaPagina = paginaActual >= totalPaginas - 1;
+
+  const p1Lista =
+    resueltasLocales[1] || paradoja1Resuelta || Boolean(respuestasLocales[1].trim());
+  const p2Lista =
+    resueltasLocales[2] || paradoja2Resuelta || Boolean(respuestasLocales[2].trim());
+
+  const paradoja1Def = useMemo<NotaParadoja>(
+    () =>
+      paradojas[0] ?? {
+        id: 'paradoja-1',
+        pagina: Math.max(0, Math.min(totalPaginas - 2, Math.floor(totalPaginas * 0.5))),
+        titulo: 'Paradoja 1',
+        pregunta:
+          '¿En qué situación real cumplir esta primera postura al pie de la letra produciría un resultado absurdo o injusto?'
+      },
+    [paradojas, totalPaginas]
+  );
+
+  const paradoja2Def = useMemo<NotaParadoja>(
+    () =>
+      paradojas[1] ?? {
+        id: 'paradoja-2',
+        pagina: Math.max(0, Math.min(totalPaginas - 1, Math.floor(totalPaginas * 0.75))),
+        titulo: 'Paradoja 2',
+        pregunta:
+          '¿En qué caso aplicar este criterio sin límites terminaría vulnerando a alguien que no lo merece?'
+      },
+    [paradojas, totalPaginas]
+  );
 
   const recursosPreparados = useMemo<RecursoPreparado[]>(() => {
     return [...recursos]
@@ -224,7 +304,7 @@ export default function LibroLectura({
     return nodos;
   };
 
-  const irA = (siguiente: number) => {
+  const ejecutarGiro = (siguiente: number) => {
     const clamped = Math.max(0, Math.min(totalPaginas - 1, siguiente));
     if (clamped === paginaActual || paginaSaliente) return;
 
@@ -253,14 +333,104 @@ export default function LibroLectura({
     }
   };
 
+  const abrirOverlayParadoja = (
+    numero: 1 | 2,
+    destinoPagina: number | 'agora'
+  ) => {
+    if (overlayParadoja || bloqueoDisparoRef.current) return;
+    bloqueoDisparoRef.current = true;
+    const paradoja = numero === 1 ? paradoja1Def : paradoja2Def;
+    setBorradorOverlay(respuestasLocales[numero]);
+    setErrorOverlay('');
+    setOverlayParadoja({ numero, destinoPagina, paradoja });
+    window.setTimeout(() => {
+      bloqueoDisparoRef.current = false;
+    }, 250);
+  };
+
+  const irA = (siguiente: number) => {
+    if (overlayParadoja || paginaSaliente) return;
+    const clamped = Math.max(0, Math.min(totalPaginas - 1, siguiente));
+    if (clamped > paginaActual) {
+      const cruzaP1 =
+        !p1Lista &&
+        paginaActual < paradoja1Def.pagina &&
+        clamped >= paradoja1Def.pagina;
+      if (cruzaP1) {
+        abrirOverlayParadoja(1, clamped);
+        return;
+      }
+
+      const cruzaP2 =
+        !p2Lista &&
+        paginaActual < paradoja2Def.pagina &&
+        clamped >= paradoja2Def.pagina;
+      if (cruzaP2) {
+        abrirOverlayParadoja(2, clamped);
+        return;
+      }
+    }
+    ejecutarGiro(clamped);
+  };
+
+  const manejarAvanceAlAgora = () => {
+    if (overlayParadoja) return;
+    if (!p1Lista) {
+      abrirOverlayParadoja(1, 'agora');
+      return;
+    }
+    if (!p2Lista) {
+      abrirOverlayParadoja(2, 'agora');
+      return;
+    }
+    onIrAlAgora();
+  };
+
+  const handleConfirmarOverlay = (e: FormEvent) => {
+    e.preventDefault();
+    if (!overlayParadoja) return;
+    const limpio = borradorOverlay.trim();
+    if (!limpio) {
+      setErrorOverlay('Debes proponer una respuesta antes de continuar.');
+      return;
+    }
+
+    const num = overlayParadoja.numero;
+    const destino = overlayParadoja.destinoPagina;
+
+    setOverridesRespuestas((prev) => ({ ...prev, [num]: limpio }));
+    setResueltasLocales((prev) => ({ ...prev, [num]: true }));
+    if (num === 1) onChangeParadoja1?.(limpio);
+    if (num === 2) onChangeParadoja2?.(limpio);
+    onConfirmarParadoja?.(num, limpio);
+
+    const p1ResueltaAhora = num === 1 ? true : p1Lista;
+    const p2ResueltaAhora = num === 2 ? true : p2Lista;
+
+    setOverlayParadoja(null);
+    setErrorOverlay('');
+
+    if (destino === 'agora') {
+      if (!p1ResueltaAhora) {
+        abrirOverlayParadoja(1, 'agora');
+      } else if (!p2ResueltaAhora) {
+        abrirOverlayParadoja(2, 'agora');
+      } else {
+        onIrAlAgora();
+      }
+    } else {
+      ejecutarGiro(destino);
+    }
+  };
+
   const manejarTouchStart = (e: TouchEvent<HTMLDivElement>) => {
-    if (citaAbierta || e.touches.length !== 1) return;
+    if (citaAbierta || overlayParadoja || e.touches.length !== 1) return;
     const t = e.touches[0];
     setToqueInicio({ x: t.clientX, y: t.clientY });
   };
 
   const manejarTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
-    if (!toqueInicio || citaAbierta || e.changedTouches.length !== 1) return;
+    if (!toqueInicio || citaAbierta || overlayParadoja || e.changedTouches.length !== 1) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - toqueInicio.x;
     const dy = t.clientY - toqueInicio.y;
@@ -273,6 +443,7 @@ export default function LibroLectura({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (overlayParadoja) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'TEXTAREA' || tag === 'INPUT') return;
       if (e.key === 'ArrowRight') irA(paginaActual + 1);
@@ -283,9 +454,6 @@ export default function LibroLectura({
   });
 
   const charsHojaActual = largoHoja(hojas[paginaActual] || []);
-  const paradojasEnHoja = paradojas.filter((p) => p.pagina === paginaActual);
-  const hayParadojaEnHoja = paradojasEnHoja.length > 0;
-
   const coincididosEnHoja = new Set<string>();
   const parrafosRenderizados = (hojas[paginaActual] || []).map((parrafo, idx) => ({
     idx,
@@ -302,8 +470,6 @@ export default function LibroLectura({
     }
     return paginaActual === totalPaginas - 1;
   });
-
-  const notasValidas = notasGuardadas.filter((n) => n && n.trim() !== '');
 
   const renderFichaCita = (recurso: RecursoSubrayado) => {
     const imgSrc = recurso.media?.tipo === 'imagen' ? safeImageSrc(recurso.media.src) : '';
@@ -385,14 +551,12 @@ export default function LibroLectura({
   };
 
   return (
-    <div lang="es" className="w-full max-w-6xl mx-auto px-4 md:px-8 py-4 flex flex-col gap-5 bg-transparent">
-      <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] items-end gap-4 lg:gap-6 border-b border-stone-200/25 pb-3">
-        <div className="lg:col-start-2 text-center">
-          <span className="text-[11px] font-sans uppercase tracking-[0.2em] text-amber-300 block">
-            Cuaderno de lectura
-          </span>
-          <h2 className="font-display text-xl md:text-2xl text-stone-100">{titulo}</h2>
-        </div>
+    <div lang="es" className="w-full max-w-5xl mx-auto px-4 md:px-8 py-4 flex flex-col gap-5 bg-transparent">
+      <div className="text-center border-b border-stone-200/25 pb-3">
+        <span className="text-[11px] font-sans uppercase tracking-[0.2em] text-amber-300 block">
+          Cuaderno de lectura
+        </span>
+        <h2 className="font-display text-xl md:text-2xl text-stone-100">{titulo}</h2>
       </div>
 
       <div
@@ -410,21 +574,15 @@ export default function LibroLectura({
                 : 'hoja-girando-atras'
             }`}
           >
-            <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] gap-4 lg:gap-6 items-start bg-transparent flex-1 min-h-0 overflow-hidden">
-              <div className="hidden lg:flex flex-col gap-2 text-[10px] font-sans uppercase tracking-widest text-stone-700/80">
-                <span>Paradoja 1</span>
-                <span>Paradoja 2</span>
-              </div>
-              <div className="max-w-3xl space-y-4 opacity-95 bg-transparent">
-                {hojas[paginaSaliente.index]?.map((parrafo, idx) => (
-                  <p
-                    key={idx}
-                    className="font-serif text-base md:text-lg leading-relaxed text-justify hyphens-auto text-[#14110f] font-normal velo-texto-lectura bg-transparent"
-                  >
-                    {parrafo}
-                  </p>
-                ))}
-              </div>
+            <div className="max-w-3xl mx-auto w-full space-y-4 opacity-95 bg-transparent flex-1 min-h-0 overflow-hidden">
+              {hojas[paginaSaliente.index]?.map((parrafo, idx) => (
+                <p
+                  key={idx}
+                  className="font-serif text-base md:text-lg leading-relaxed text-justify hyphens-auto text-[#14110f] font-normal velo-texto-lectura bg-transparent"
+                >
+                  {parrafo}
+                </p>
+              ))}
             </div>
             <footer className="mt-4 pt-3 border-t border-stone-400/35 flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-700 flex-shrink-0">
               <span>Notas fijadas: {notasValidas.length}</span>
@@ -443,105 +601,114 @@ export default function LibroLectura({
           }}
           className="relative rounded-sm hoja-dimension-estandar hoja-blur-lectura hoja-3d-lomo px-4 py-5 md:px-8 md:py-7 flex flex-col justify-between overflow-hidden"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-[110px_minmax(0,1fr)] gap-4 lg:gap-6 items-start bg-transparent flex-1 min-h-0">
-            {onAbrirParadoja && (
-              <nav
-                aria-label="Paradojas del capítulo"
-                className="flex flex-row overflow-x-auto lg:flex-col gap-2 lg:sticky lg:top-0 self-start pb-1 lg:pb-0 flex-shrink-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => onAbrirParadoja(1)}
-                  className={`shrink-0 px-2.5 py-2 text-[10px] font-sans uppercase tracking-wider rounded-sm border transition-colors text-left ${
-                    paradoja1Resuelta
-                      ? 'border-emerald-700/70 bg-emerald-950/75 text-emerald-100'
-                      : 'border-amber-900/40 bg-stone-950/65 text-amber-100 hover:bg-stone-900/85'
-                  }`}
-                >
-                  {paradoja1Resuelta ? '✓ Paradoja 1' : 'Paradoja 1'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAbrirParadoja(2)}
-                  className={`shrink-0 px-2.5 py-2 text-[10px] font-sans uppercase tracking-wider rounded-sm border transition-colors text-left ${
-                    paradoja2Resuelta
-                      ? 'border-emerald-700/70 bg-emerald-950/75 text-emerald-100'
-                      : 'border-amber-900/40 bg-stone-950/65 text-amber-100 hover:bg-stone-900/85'
-                  }`}
-                >
-                  {paradoja2Resuelta ? '✓ Paradoja 2' : 'Paradoja 2'}
-                </button>
-              </nav>
+          <div
+            ref={cuerpoHojaRef}
+            className="max-w-3xl mx-auto w-full space-y-5 bg-transparent h-full overflow-y-auto pr-1"
+          >
+            {parrafosRenderizados.map(({ idx, contenido }) => {
+              const claveParrafo = `p-${idx}-`;
+              const desplegableAqui = citaAbierta?.clave.startsWith(claveParrafo);
+
+              return (
+                <div key={idx} className="space-y-2.5 bg-transparent">
+                  <p className="font-serif text-base md:text-lg leading-relaxed text-justify hyphens-auto text-[#14110f] font-normal velo-texto-lectura bg-transparent">
+                    {contenido}
+                  </p>
+
+                  {desplegableAqui && citaAbierta && renderFichaCita(citaAbierta.recurso)}
+                </div>
+              );
+            })}
+
+            {recursosDeEstaHoja.length > 0 && (
+              <div className="pt-3 border-t border-stone-500/30 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-sans uppercase tracking-[0.18em] text-stone-800 font-semibold">
+                    Notas de esta hoja:
+                  </span>
+                  {recursosDeEstaHoja.map((recurso) => {
+                    const clave = `extra-${recurso.id}`;
+                    const activa = citaAbierta?.clave === clave;
+                    return (
+                      <button
+                        key={recurso.id}
+                        type="button"
+                        onClick={() => setCitaAbierta(activa ? null : { clave, recurso })}
+                        className={`px-2.5 py-1 text-xs font-serif rounded-sm border transition-colors ${
+                          activa
+                            ? 'border-crimson bg-parchment text-crimson font-semibold'
+                            : 'border-stone-700/35 bg-parchment/75 text-[#14110f] hover:border-ink'
+                        }`}
+                      >
+                        {recurso.termino}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {citaAbierta?.clave.startsWith('extra-') &&
+                  renderFichaCita(citaAbierta.recurso)}
+              </div>
             )}
 
-            <div
-              ref={cuerpoHojaRef}
-              className="max-w-3xl space-y-5 bg-transparent h-full overflow-y-auto pr-1"
-            >
-              {parrafosRenderizados.map(({ idx, contenido }) => {
-                const claveParrafo = `p-${idx}-`;
-                const desplegableAqui = citaAbierta?.clave.startsWith(claveParrafo);
-
-                return (
-                  <div key={idx} className="space-y-2.5 bg-transparent">
-                    <p className="font-serif text-base md:text-lg leading-relaxed text-justify hyphens-auto text-[#14110f] font-normal velo-texto-lectura bg-transparent">
-                      {contenido}
-                    </p>
-
-                    {desplegableAqui && citaAbierta && renderFichaCita(citaAbierta.recurso)}
-                  </div>
-                );
-              })}
-
-              {recursosDeEstaHoja.length > 0 && (
-                <div className="pt-3 border-t border-stone-500/30 space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-sans uppercase tracking-[0.18em] text-stone-800 font-semibold">
-                      Notas de esta hoja:
-                    </span>
-                    {recursosDeEstaHoja.map((recurso) => {
-                      const clave = `extra-${recurso.id}`;
-                      const activa = citaAbierta?.clave === clave;
-                      return (
-                        <button
-                          key={recurso.id}
-                          type="button"
-                          onClick={() => setCitaAbierta(activa ? null : { clave, recurso })}
-                          className={`px-2.5 py-1 text-xs font-serif rounded-sm border transition-colors ${
-                            activa
-                              ? 'border-crimson bg-parchment text-crimson font-semibold'
-                              : 'border-stone-700/35 bg-parchment/75 text-[#14110f] hover:border-ink'
-                          }`}
-                        >
-                          {recurso.termino}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {citaAbierta?.clave.startsWith('extra-') &&
-                    renderFichaCita(citaAbierta.recurso)}
-                </div>
-              )}
-
-              {notasValidas.length > 0 && (
-                <div className="pt-3 border-t border-stone-500/25 space-y-1.5">
-                  <span className="text-[10px] font-sans uppercase tracking-[0.18em] text-stone-800 font-semibold block">
-                    Notas fijadas ({notasValidas.length}):
+            {esUltimaPagina && (
+              <section className="mt-6 pt-5 border-t-2 border-stone-600/40 space-y-4 bg-parchment/85 p-4 rounded-sm">
+                <div>
+                  <span className="text-[10px] font-sans uppercase tracking-[0.2em] text-crimson font-bold block">
+                    Cierre de lectura
                   </span>
-                  <ul className="space-y-1 text-xs font-serif text-stone-800">
-                    {notasValidas.map((nota, i) => (
-                      <li
-                        key={`${i}-${nota.slice(0, 24)}`}
-                        className="bg-parchment/70 px-2.5 py-1.5 rounded-sm border border-stone-600/20"
-                      >
-                        {nota}
-                      </li>
-                    ))}
-                  </ul>
+                  <h3 className="font-display text-lg text-ink">
+                    Revisa o edita tus paradojas antes del Ágora
+                  </h3>
                 </div>
-              )}
-            </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="bg-amber-50/90 border border-amber-300/80 rounded-sm p-3 space-y-1.5">
+                    <label
+                      htmlFor="final-paradoja-1"
+                      className="text-xs font-sans font-bold text-ink block"
+                    >
+                      Paradoja 1
+                    </label>
+                    <textarea
+                      id="final-paradoja-1"
+                      rows={3}
+                      value={respuestasLocales[1]}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOverridesRespuestas((prev) => ({ ...prev, 1: val }));
+                        setResueltasLocales((prev) => ({ ...prev, 1: Boolean(val.trim()) }));
+                        onChangeParadoja1?.(val);
+                      }}
+                      placeholder="Propuesta para Paradoja 1..."
+                      className="w-full bg-white border border-stone-300 rounded-sm p-2 text-xs font-serif text-ink focus:outline-none focus:border-crimson"
+                    />
+                  </div>
+
+                  <div className="bg-amber-50/90 border border-amber-300/80 rounded-sm p-3 space-y-1.5">
+                    <label
+                      htmlFor="final-paradoja-2"
+                      className="text-xs font-sans font-bold text-ink block"
+                    >
+                      Paradoja 2
+                    </label>
+                    <textarea
+                      id="final-paradoja-2"
+                      rows={3}
+                      value={respuestasLocales[2]}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOverridesRespuestas((prev) => ({ ...prev, 2: val }));
+                        setResueltasLocales((prev) => ({ ...prev, 2: Boolean(val.trim()) }));
+                        onChangeParadoja2?.(val);
+                      }}
+                      placeholder="Propuesta para Paradoja 2..."
+                      className="w-full bg-white border border-stone-300 rounded-sm p-2 text-xs font-serif text-ink focus:outline-none focus:border-crimson"
+                    />
+                  </div>
+                </div>
+              </section>
+            )}
           </div>
 
           <div className="mt-4 pt-3 border-t border-stone-400/35 flex flex-col gap-2.5 flex-shrink-0">
@@ -571,7 +738,7 @@ export default function LibroLectura({
               ) : (
                 <button
                   type="button"
-                  onClick={onIrAlAgora}
+                  onClick={manejarAvanceAlAgora}
                   className="px-4 py-1.5 rounded-sm bg-crimson text-white font-semibold hover:bg-ink"
                 >
                   Pasar al Ágora →
@@ -580,12 +747,7 @@ export default function LibroLectura({
             </div>
 
             <footer className="flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-700">
-              <span>
-                {hayParadojaEnHoja
-                  ? `${paradojasEnHoja.map((p) => p.titulo).join(' · ')} · `
-                  : ''}
-                Notas fijadas: {notasValidas.length}
-              </span>
+              <span>Notas fijadas: {notasValidas.length}</span>
               <span>
                 {charsHojaActual} car. · p. {paginaActual + 1}
               </span>
@@ -593,6 +755,73 @@ export default function LibroLectura({
           </div>
         </article>
       </div>
+
+      {/* Overlay bloqueante sorpresa sobre la hoja */}
+      {overlayParadoja && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="overlay-paradoja-titulo"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/75 backdrop-blur-[2px] p-4"
+        >
+          <form
+            onSubmit={handleConfirmarOverlay}
+            className="w-full max-w-xl bg-parchment border-2 border-ink rounded-sm shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-stone-300 pb-2">
+              <span className="text-[11px] font-sans font-bold uppercase tracking-[0.2em] text-crimson">
+                Interrupción crítica · {overlayParadoja.paradoja.titulo}
+              </span>
+              <span className="text-[11px] font-sans text-stone-500">
+                Obligatorio para continuar
+              </span>
+            </div>
+
+            <h3 id="overlay-paradoja-titulo" className="font-display text-xl text-ink">
+              {overlayParadoja.paradoja.titulo}
+            </h3>
+
+            <p className="font-serif text-sm text-stone-800 leading-relaxed bg-white/85 border border-stone-300 p-3.5 rounded-sm">
+              {overlayParadoja.paradoja.pregunta}
+            </p>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="input-overlay-paradoja"
+                className="block text-xs font-sans font-semibold text-ink"
+              >
+                Tu propuesta frente a esta paradoja
+              </label>
+              <textarea
+                id="input-overlay-paradoja"
+                rows={4}
+                value={borradorOverlay}
+                onChange={(e) => {
+                  setBorradorOverlay(e.target.value);
+                  if (errorOverlay) setErrorOverlay('');
+                }}
+                placeholder="Escribe tu objeción, distinción o postura antes de avanzar..."
+                className="w-full bg-white border border-stone-300 rounded-sm p-3 text-sm font-serif text-ink focus:outline-none focus:border-crimson"
+                autoFocus
+              />
+              {errorOverlay && (
+                <p role="alert" className="text-xs font-sans text-crimson">
+                  {errorOverlay}
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                className="px-5 py-2 bg-ink text-parchment hover:bg-crimson font-sans text-xs font-bold uppercase tracking-widest rounded-sm transition-colors"
+              >
+                Registrar y continuar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

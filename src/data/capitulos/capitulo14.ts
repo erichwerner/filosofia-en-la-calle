@@ -61,7 +61,7 @@ export const capitulo14: TerminoGlosario[] = [
     term: 'Sócrates',
     title: 'Sócrates',
     category: 'Filosofía',
-    imageUrl: '/imagenes/socrates_cap14.jpg',
+    imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a4/Socrates_Louvre.jpg',
     description: 'Filósofo clásico ateniense.',
     deepDive: 'Epicteto lo toma como ejemplo máximo del sabio que afrontó su propia muerte con paz y serenidad, viéndola como un proceso natural. Además, su estilo de vida austero y vestimenta sencilla se convirtió en el modelo estético para los filósofos estoicos posteriores.'
   },

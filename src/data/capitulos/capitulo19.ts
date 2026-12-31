@@ -126,7 +126,7 @@ export const capitulo19: TerminoGlosario[] = [
     term: 'Novecento',
     title: 'Novecento',
     category: 'Cine',
-    youtubeId: 'pgXSCugqAT0',
+    youtubeId: '-glVNadIXtM',
     description: 'Película dirigida por Bernardo Bertolucci (1976).',
     deepDive: 'Retrata el surgimiento del fascismo en Italia a través de la amistad entre dos niños de clases sociales opuestas (interpretados por Gerard Depardieu y Robert De Niro), sirviendo para comprender los errores políticos de la primera mitad del siglo XX.'
   },
@@ -150,7 +150,7 @@ export const capitulo19: TerminoGlosario[] = [
     term: 'La república',
     title: 'La república',
     category: 'Literatura',
-    imageUrl: '/imagenes/la_republica.jpg',
+    youtubeId: 'P43W5u19NG4',
     description: 'Obra fundacional escrita por Platón.',
     deepDive: 'Es el primer gran texto sobre política en la historia de la filosofía occidental, donde el ateniense expone su desconfianza hacia el modelo democrático y diseña su teoría de un Estado ideal gobernado por los más preparados.'
   },
@@ -158,7 +158,7 @@ export const capitulo19: TerminoGlosario[] = [
     term: 'Sócrates',
     title: 'Sócrates',
     category: 'Filosofía',
-    imageUrl: '/imagenes/socrates.jpg',
+    imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a4/Socrates_Louvre.jpg',
     description: 'Filósofo clásico y maestro de Platón.',
     deepDive: 'Fue condenado a muerte por la propia democracia ateniense, un hecho que Platón interpretó como la prueba definitiva de que este sistema político era profundamente injusto al poner el poder en manos de un pueblo ignorante.'
   },

@@ -139,13 +139,4 @@ export const capitulo21: TerminoGlosario[] = [
     description: 'Tío de Eloísa que arregló las clases particulares con Abelardo.',
     deepDive: 'Al descubrir el romance y matrimonio secreto de su sobrina, no pudo soportar la humillación familiar y mandó a unos sicarios para que castraran a Pedro de Abelardo como brutal venganza.'
   },
-
-  {
-    term: 'El Padrino',
-    title: 'El Padrino',
-    category: 'Cine',
-    imageUrl: '/imagenes/el_padrino.jpg',
-    description: 'Clásico del cine que aborda la temática de la mafia.',
-    deepDive: 'Mencionada en el texto con tono humorístico para comparar la venganza de Fulbert (quien contrató sicarios para castrar a Abelardo) con las prácticas mafiosas del mismísimo Marlon Brando en la película.'
-  }
 ];

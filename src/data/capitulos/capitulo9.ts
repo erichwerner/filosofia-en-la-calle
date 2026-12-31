@@ -37,7 +37,7 @@ export const capitulo9: TerminoGlosario[] = [
     term: 'Descartes',
     title: 'René Descartes',
     category: 'Filosofía',
-    imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/73/Frans_Hals_-_Portret_van_Ren%C3%A9_Descartes.jpg',
+    imageUrl: '/imagenes/descartes.jpg',
     description: 'Filósofo, matemático y físico francés (1596-1650).',
     deepDive: 'Propone acatar el orden establecido, pasar desapercibido y adaptarse al medio para no sufrir incomprensión ni castigos innecesarios, aplicando la moderación, la constancia y el autocontrol.'
   },
@@ -156,14 +156,6 @@ export const capitulo9: TerminoGlosario[] = [
     deepDive: 'Mencionado como el realizador de la cinta que ilustra la filosofía cínica aplicada al mundo contemporáneo.'
   },
   {
-    term: 'Ben y Leslie Cash',
-    title: 'Familia Cash',
-    category: 'Personaje',
-    imageUrl: '/imagenes/familia_cash.jpg',
-    description: 'Protagonistas de Captain Fantastic.',
-    deepDive: 'Deciden formar a sus seis hijos en un bosque apartados de la sociedad, oponiéndose a las convenciones y celebrando el Día de Noam Chomsky en lugar de las fiestas tradicionales.'
-  },
-  {
     term: 'alguien voló sobre el nido del cuco', 
     title: 'Alguien voló sobre el nido del cuco',
     category: 'Cine',
@@ -192,7 +184,7 @@ export const capitulo9: TerminoGlosario[] = [
     term: 'Jack Nicholson',
     title: 'Jack Nicholson',
     category: 'Actor',
-    imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/e4/Jack_Nicholson_2001.jpg',
+    imageUrl: '/imagenes/jack nicholson.jpg',
     description: 'Actor estadounidense.',
     deepDive: 'Interpretó el papel de Randle McMurphy, el espíritu indomable que es aplastado por el sistema disciplinario hospitalario en Alguien voló sobre el nido del cuco.'
   },

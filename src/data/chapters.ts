@@ -3,13 +3,9 @@ import { CHAPTER_METADATA } from './chapterMetadata';
 
 export interface ChapterData extends ChapterNode {
   fullText?: string;
-  asalto1?: string;
-  asalto2?: string;
 }
 
 const RAW_CHAPTER_NODES: ChapterData[] = [
-
-
   {
     id: 'cap-1',
     title: 'Capítulo 1: La Pareja',
@@ -106,7 +102,7 @@ const RAW_CHAPTER_NODES: ChapterData[] = [
     challenge: '¿Cuánto necesitas comprar para ser feliz?',
     context: 'Thoreau: Vida espartana en la naturaleza, reducir necesidades materiales para ganar tiempo y libertad. Aristóteles: La virtud del término medio, necesidad de riqueza moderada para vivir y hacer el bien.'
   },
- {
+  {
     id: 'cap-17',
     title: 'Capítulo 17: La Infelicidad',
     challenge: '¿Por qué hay gente que no es feliz? ¿Podrías llegar a ser uno de ellos?',
@@ -154,7 +150,7 @@ const RAW_CHAPTER_NODES: ChapterData[] = [
     challenge: 'Si te quedases embarazada, ¿abortarías?',
     context: 'Adela Cortina: Normas mínimas para un diálogo racional y ético. Julián Marías: El feto como persona y "alojado" con derecho a la vida. Judith Jarvis Thomson: El derecho sobre el propio cuerpo y los límites de la obligación de gestar (experimento del violinista/cantante).'
   },
- {
+  {
     id: 'cap-25',
     title: 'Capítulo 25: El Arte y la Cultura de Masas',
     challenge: '¿Las galas de Operación Triunfo son arte?',
@@ -177,20 +173,23 @@ const RAW_CHAPTER_NODES: ChapterData[] = [
     title: 'Capítulo 28: La Tecnología y el Control Parental',
     challenge: '¿Implantarías un control parental en el cerebro de tu hijo?',
     context: 'Auguste Comte: El positivismo y la ciencia como motor absoluto del progreso. Hans Jonas: La ética de la responsabilidad frente al poder destructivo de la tecnociencia. Herbert Marcuse: La técnica como instrumento de dominación y control social en el capitalismo.'
-  } // <-- 1. Se cierra el capítulo 28
-]; // <-- 2. ¡AQUÍ SE CIERRA LA LISTA RAW_CHAPTER_NODES!
+  }
+];
 
-// 3. Y AHORA SÍ, AFUERA DE LA LISTA, VA LA FUNCIÓN MÁGICA:
-export const CHAPTER_NODES: ChapterData[] = RAW_CHAPTER_NODES.map(cap => ({
+export const CHAPTER_NODES: ChapterData[] = RAW_CHAPTER_NODES.map((cap) => ({
   ...cap,
-  asalto1: CHAPTER_METADATA[cap.id]?.asalto1 || "¿Qué te ha llamado la atención de lo que llevas leído? Conéctala con algo que hayas vivido.",
-  asalto2: CHAPTER_METADATA[cap.id]?.asalto2 || "Conecta esta lectura con tu realidad cotidiana o reflexiones libres.",
-  glosario: CHAPTER_METADATA[cap.id]?.glosario ||[]
- }));
+  asalto1:
+    CHAPTER_METADATA[cap.id]?.asalto1 ??
+    '¿Qué te ha llamado la atención de lo que llevas leído? Conéctala con algo que hayas vivido.',
+  asalto2:
+    CHAPTER_METADATA[cap.id]?.asalto2 ??
+    'Conecta esta lectura con tu realidad cotidiana o reflexiones libres.'
+}));
 
 const TEXTOS_CAPITULOS = import.meta.glob<string>('./textos/*.txt', {
   query: '?raw',
-  import: 'default'
+  import: 'default',
+  eager: false
 });
 
 export async function cargarTextoCapitulo(id: string): Promise<string> {

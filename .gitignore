@@ -27,3 +27,5 @@ dist-ssr
 repomix-*.md
 repomix-output.xml
 arbol-proyecto.csv
+# Local Netlify folder
+.netlify

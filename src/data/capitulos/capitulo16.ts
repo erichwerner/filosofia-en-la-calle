@@ -5,9 +5,9 @@ export const capitulo16: TerminoGlosario[] = [
     term: 'Thoreau',
     title: 'Henry David Thoreau',
     category: 'Filosofía',
-    imageUrl: '/imagenes/thoreau.jpg', 
-    description: 'Filósofo estadounidense (1817-1862) que puso en práctica el desapego material[cite: 30].',
-    deepDive: 'Para comprobar si se podía tener una vida plena sin dinero ni consumismo, se mudó a un bosque junto al lago Walden construyendo su propia cabaña[cite: 30]. Concluyó que la mayoría malgasta su vida en trabajos que odian para comprar cosas innecesarias, perdiendo así su libertad y su tiempo[cite: 30]. Inspiró al posterior movimiento hippy[cite: 30].'
+    imageUrl: '/imagenes/Henry_David_Thoreau.jpg', 
+    description: 'Filósofo estadounidense (1817-1862) que puso en práctica el desapego material.',
+    deepDive: 'Para comprobar si se podía tener una vida plena sin dinero ni consumismo, se mudó a un bosque junto al lago Walden construyendo su propia cabaña. Concluyó que la mayoría malgasta su vida en trabajos que odian para comprar cosas innecesarias, perdiendo así su libertad y su tiempo. Inspiró al posterior movimiento hippy.'
   },
  {
     term: 'walden',
@@ -21,41 +21,41 @@ export const capitulo16: TerminoGlosario[] = [
     term: 'Aristóteles',
     title: 'Aristóteles',
     category: 'Filosofía',
-    imageUrl: '/imagenes/aristoteles_cap16.jpg',
-    description: 'Filósofo griego (384-322 a. C.), discípulo de Platón y maestro de Alejandro Magno[cite: 30].',
-    deepDive: 'A diferencia de Thoreau, defendía que el ser humano es social por naturaleza y no puede ser plenamente feliz aislado en un bosque[cite: 30]. Consideraba la pobreza un mal y apostaba por el "término medio": tener una vida acomodada (clase media) donde el dinero no sea un fin para fardar, sino un medio para tener libertad, cultivar la mente, desarrollar virtudes (como la generosidad) y disfrutar de la amistad[cite: 30].'
+    imageUrl: '/imagenes/aristoteles.jpg',
+    description: 'Filósofo griego (384-322 a. C.), discípulo de Platón y maestro de Alejandro Magno.',
+    deepDive: 'A diferencia de Thoreau, defendía que el ser humano es social por naturaleza y no puede ser plenamente feliz aislado en un bosque. Consideraba la pobreza un mal y apostaba por el "término medio": tener una vida acomodada (clase media) donde el dinero no sea un fin para fardar, sino un medio para tener libertad, cultivar la mente, desarrollar virtudes (como la generosidad) y disfrutar de la amistad.'
   },
   {
     term: 'Platón',
     title: 'Platón',
     category: 'Filosofía',
-    imageUrl: '/imagenes/platon_cap16.jpg',
-    description: 'Filósofo griego, fundador de la Academia de Atenas[cite: 30].',
-    deepDive: 'Fue el maestro de Aristóteles (a quien apodaba "la Inteligencia"), aunque tuvieron grandes discrepancias, lo que llevó a Aristóteles a afirmar: "Soy amigo de Platón, pero soy más amigo de la verdad"[cite: 30].'
+    imageUrl: '/imagenes/platon.jpg',
+    description: 'Filósofo griego, fundador de la Academia de Atenas.',
+    deepDive: 'Fue el maestro de Aristóteles (a quien apodaba "la Inteligencia"), aunque tuvieron grandes discrepancias, lo que llevó a Aristóteles a afirmar: "Soy amigo de Platón, pero soy más amigo de la verdad".'
   },
   {
     term: 'Alejandro Magno',
     title: 'Alejandro Magno',
     category: 'Personaje',
     imageUrl: '/imagenes/alejandro_magno.jpg',
-    description: 'Emperador y uno de los mayores conquistadores de la Antigüedad[cite: 30].',
-    deepDive: 'Fue educado desde los trece años por Aristóteles, quien le enseñó desde retórica y justicia hasta los secretos del firmamento, diseñando mentalmente la máquina de guerra que conquistaría Grecia y construiría el mayor imperio conocido hasta entonces[cite: 30].'
+    description: 'Emperador y uno de los mayores conquistadores de la Antigüedad.',
+    deepDive: 'Fue educado desde los trece años por Aristóteles, quien le enseñó desde retórica y justicia hasta los secretos del firmamento, diseñando mentalmente la máquina de guerra que conquistaría Grecia y construiría el mayor imperio conocido hasta entonces.'
   },
   {
     term: 'El Liceo',
     title: 'El Liceo',
     category: 'Arte',
     imageUrl: '/imagenes/el_liceo.jpg',
-    description: 'Escuela de filosofía fundada por Aristóteles[cite: 30].',
-    deepDive: 'A Aristóteles se le conocía como el "filósofo peripatético" (el que camina) porque daba clases paseando[cite: 30]. Ubicó su escuela en un gimnasio griego (lugares donde se cultivaba tanto el cuerpo como la mente), combinando el desarrollo intelectual con el entorno social y físico[cite: 30].'
+    description: 'Escuela de filosofía fundada por Aristóteles.',
+    deepDive: 'A Aristóteles se le conocía como el "filósofo peripatético" (el que camina) porque daba clases paseando[cite: 30]. Ubicó su escuela en un gimnasio griego (lugares donde se cultivaba tanto el cuerpo como la mente), combinando el desarrollo intelectual con el entorno social y físico.'
   },
   {
     term: 'La escuela de Atenas',
     title: 'La escuela de Atenas',
     category: 'Arte',
     imageUrl: '/imagenes/la_escuela_de_atenas.jpg',
-    description: 'Famoso fresco renacentista pintado por Rafael Sanzio (1483-1520)[cite: 30].',
-    deepDive: 'Ubicado en el Palacio Apostólico del Vaticano, representa en su centro a los dos grandes maestros debatiendo: Platón apuntando hacia lo alto (el mundo de las ideas) y Aristóteles señalando al suelo (el mundo terrenal y empírico)[cite: 30].'
+    description: 'Famoso fresco renacentista pintado por Rafael Sanzio (1483-1520).',
+    deepDive: 'Ubicado en el Palacio Apostólico del Vaticano, representa en su centro a los dos grandes maestros debatiendo: Platón apuntando hacia lo alto (el mundo de las ideas) y Aristóteles señalando al suelo (el mundo terrenal y empírico).'
   },
  {
     term: 'el club de la lucha', // O 'El club de la pelea' / 'Fight Club' según prefieras en tu texto
@@ -78,7 +78,7 @@ export const capitulo16: TerminoGlosario[] = [
     title: 'Woody Allen',
     category: 'Cine',
     imageUrl: '/imagenes/woody_allen.jpg',
-    description: 'Director de cine y escritor[cite: 30].',
-    deepDive: 'Se cita su irónica sentencia para ilustrar el debate sobre el dinero y el consumismo: "El dinero no da la felicidad, pero procura una sensación tan parecida que necesitas un especialista muy avanzado para verificar la diferencia"[cite: 30].'
+    description: 'Director de cine y escritor.',
+    deepDive: 'Se cita su irónica sentencia para ilustrar el debate sobre el dinero y el consumismo: "El dinero no da la felicidad, pero procura una sensación tan parecida que necesitas un especialista muy avanzado para verificar la diferencia".'
   }
 ];

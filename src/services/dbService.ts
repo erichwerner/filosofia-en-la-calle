@@ -73,12 +73,23 @@ export interface ProgresoEstudiante {
   evaluaciones: Record<string, EvaluacionDocente>;
 }
 
-export const guardarDebateEnNube = async (datosSesion: SesionDebate) => {
+const requerirUsuarioAutenticado = (mensaje: string) => {
   const usuarioActual = auth.currentUser;
-  if (!usuarioActual) throw new Error('Debes iniciar sesión para guardar tu progreso.');
+  if (!usuarioActual) {
+    throw new Error(mensaje);
+  }
+  return usuarioActual;
+};
+
+const clonarSinUndefined = <T>(valor: T): T => JSON.parse(JSON.stringify(valor)) as T;
+
+export const guardarDebateEnNube = async (datosSesion: SesionDebate) => {
+  const usuarioActual = requerirUsuarioAutenticado(
+    'Debes iniciar sesión para guardar tu progreso.'
+  );
 
   try {
-    const datosLimpios = JSON.parse(JSON.stringify(datosSesion));
+    const datosLimpios = clonarSinUndefined(datosSesion);
 
     const docRef = await addDoc(collection(db, `usuarios/${usuarioActual.uid}/debates`), {
       ...datosLimpios,
@@ -92,8 +103,9 @@ export const guardarDebateEnNube = async (datosSesion: SesionDebate) => {
 };
 
 export const obtenerMisDebates = async () => {
-  const usuarioActual = auth.currentUser;
-  if (!usuarioActual) throw new Error('Debes iniciar sesión para ver tus debates.');
+  const usuarioActual = requerirUsuarioAutenticado(
+    'Debes iniciar sesión para ver tus debates.'
+  );
 
   try {
     const q = query(
@@ -117,7 +129,7 @@ export const guardarBorradorEnNube = async (estado: Borrador) => {
   if (!usuarioActual) return;
   try {
     const refBorrador = doc(db, `usuarios/${usuarioActual.uid}/borradores/borrador_activo`);
-    const estadoLimpio = JSON.parse(JSON.stringify(estado));
+    const estadoLimpio = clonarSinUndefined(estado);
 
     await setDoc(
       refBorrador,
@@ -155,46 +167,68 @@ export const eliminarBorradorDeNube = async () => {
 };
 
 export const obtenerProgresoEstudiante = async (uid: string): Promise<ProgresoEstudiante> => {
-  try {
-    const refBorrador = doc(db, `usuarios/${uid}/borradores/borrador_activo`);
-    const qDebates = query(
-      collection(db, `usuarios/${uid}/debates`),
-      orderBy('fechaCreacion', 'desc')
-    );
-    const refEvaluaciones = collection(db, `usuarios/${uid}/evaluaciones`);
+  requerirUsuarioAutenticado('Debes iniciar sesión para consultar el progreso.');
 
-    const [snapBorrador, snapDebates, snapEvaluaciones] = await Promise.all([
-      getDoc(refBorrador),
-      getDocs(qDebates),
-      getDocs(refEvaluaciones)
-    ]);
+  const refBorrador = doc(db, `usuarios/${uid}/borradores/borrador_activo`);
+  const qDebates = query(
+    collection(db, `usuarios/${uid}/debates`),
+    orderBy('fechaCreacion', 'desc')
+  );
+  const refEvaluaciones = collection(db, `usuarios/${uid}/evaluaciones`);
 
-    const borrador = snapBorrador.exists() ? (snapBorrador.data() as Borrador) : null;
-    const debates: DebateGuardado[] = [];
-    snapDebates.forEach((d) => debates.push({ id: d.id, ...d.data() } as DebateGuardado));
+  const [resBorrador, resDebates, resEvaluaciones] = await Promise.allSettled([
+    getDoc(refBorrador),
+    getDocs(qDebates),
+    getDocs(refEvaluaciones)
+  ]);
 
-    const evaluaciones: Record<string, EvaluacionDocente> = {};
-    snapEvaluaciones.forEach((d) => {
+  let borrador: Borrador | null = null;
+  if (resBorrador.status === 'fulfilled') {
+    borrador = resBorrador.value.exists() ? (resBorrador.value.data() as Borrador) : null;
+  } else {
+    console.error('Error obteniendo borrador del estudiante:', resBorrador.reason);
+  }
+
+  const debates: DebateGuardado[] = [];
+  if (resDebates.status === 'fulfilled') {
+    resDebates.value.forEach((d) => debates.push({ id: d.id, ...d.data() } as DebateGuardado));
+  } else {
+    console.error('Error obteniendo debates del estudiante:', resDebates.reason);
+  }
+
+  const evaluaciones: Record<string, EvaluacionDocente> = {};
+  if (resEvaluaciones.status === 'fulfilled') {
+    resEvaluaciones.value.forEach((d) => {
       evaluaciones[d.id] = d.data() as EvaluacionDocente;
     });
-
-    return { borrador, debates, evaluaciones };
-  } catch (error) {
-    console.error('Error obteniendo progreso del estudiante:', error);
-    return { borrador: null, debates: [], evaluaciones: {} };
+  } else {
+    console.error('Error obteniendo evaluaciones del estudiante:', resEvaluaciones.reason);
   }
+
+  if (
+    resBorrador.status === 'rejected' &&
+    resDebates.status === 'rejected' &&
+    resEvaluaciones.status === 'rejected'
+  ) {
+    throw new Error('No se pudo cargar el progreso del estudiante.');
+  }
+
+  return { borrador, debates, evaluaciones };
 };
 
 export const guardarEvaluacionDocente = async (
   uid: string,
   evaluacion: Omit<EvaluacionDocente, 'fechaEvaluacion'>
 ) => {
+  requerirUsuarioAutenticado('Debes iniciar sesión para guardar la evaluación.');
+
   try {
     const refEval = doc(db, `usuarios/${uid}/evaluaciones/${evaluacion.capituloId}`);
     await setDoc(
       refEval,
       {
         ...evaluacion,
+        retroalimentacion: evaluacion.retroalimentacion ?? '',
         fechaEvaluacion: serverTimestamp()
       },
       { merge: true }
@@ -206,6 +240,8 @@ export const guardarEvaluacionDocente = async (
 };
 
 export const desbloquearCapituloEstudiante = async (uid: string) => {
+  requerirUsuarioAutenticado('Debes iniciar sesión para desbloquear el capítulo.');
+
   try {
     const refBorrador = doc(db, `usuarios/${uid}/borradores/borrador_activo`);
     await deleteDoc(refBorrador);

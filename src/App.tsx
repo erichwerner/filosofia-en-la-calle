@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth } from './services/firebase';
 import { useAppStore } from './store';
@@ -17,7 +17,8 @@ import Inicio from './components/Inicio';
 import EscenaEjes from './components/EscenaEjes';
 import ReflexionPrevia from './components/ReflexionPrevia';
 import VistaLecturaAgora from './components/VistaLecturaAgora';
-import PanelDocente from './components/habitat/PanelDocente';
+
+const PanelDocente = lazy(() => import('./components/habitat/PanelDocente'));
 
 interface TrabajoAlterno {
   id: string;
@@ -71,6 +72,7 @@ export default function PhilosophyChatApp() {
   // Estado para trabajos alternos
   const [trabajosAlternos, setTrabajosAlternos] = useState<TrabajoAlterno[]>([]);
   const [mostrarModalAlternos, setMostrarModalAlternos] = useState(false);
+  const [errorAlternos, setErrorAlternos] = useState('');
 
   const esDocenteOAdmin = userProfile?.rol === 'admin' || userProfile?.rol === 'profesor';
   const mostrarPanelDocente = Boolean(esDocenteOAdmin && !modoEstudianteDocente);
@@ -98,6 +100,7 @@ export default function PhilosophyChatApp() {
         setHasRestored(false);
         setTrabajosAlternos([]);
         setMostrarModalAlternos(false);
+        setErrorAlternos('');
       }
       setIsAuthReady(true);
     });
@@ -244,6 +247,7 @@ export default function PhilosophyChatApp() {
     );
     if (!confirmar) return;
 
+    setErrorAlternos('');
     try {
       const borradorNube = await obtenerBorradorDeNube();
       const borradorBase: Borrador | null =
@@ -305,7 +309,7 @@ export default function PhilosophyChatApp() {
       });
     } catch (error) {
       console.error('Error al guardar trabajo alterno:', error);
-      alert('No se pudo guardar el trabajo alterno. Intenta nuevamente.');
+      setErrorAlternos('No se pudo guardar el trabajo alterno. Intenta nuevamente.');
     }
   };
 
@@ -315,6 +319,7 @@ export default function PhilosophyChatApp() {
     );
     if (!confirmar) return;
 
+    setErrorAlternos('');
     try {
       let listaActualizada = trabajosAlternos.filter((t) => t.id !== alterno.id);
 
@@ -361,6 +366,7 @@ export default function PhilosophyChatApp() {
       setMostrarModalAlternos(false);
     } catch (error) {
       console.error('Error al retomar trabajo alterno:', error);
+      setErrorAlternos('No se pudo retomar el trabajo alterno.');
     }
   };
 
@@ -377,6 +383,7 @@ export default function PhilosophyChatApp() {
     setBorradorInicial(null);
     setHasRestored(false);
     setMostrarModalAlternos(false);
+    setErrorAlternos('');
   };
 
   if (!isAuthReady || (!isLoggingIn && isLoadingProfile)) {
@@ -465,6 +472,7 @@ export default function PhilosophyChatApp() {
         <div className="absolute top-4 right-8 z-40 flex flex-wrap items-center justify-end gap-2.5 text-xs font-sans tracking-widest uppercase">
           {esDocenteOAdmin && modoEstudianteDocente && (
             <button
+              type="button"
               onClick={() => setModoEstudianteDocente(false)}
               className="text-ink hover:text-crimson transition-colors bg-amber-100/90 px-3 py-1 rounded-sm shadow-sm border border-amber-300 font-bold"
             >
@@ -474,6 +482,7 @@ export default function PhilosophyChatApp() {
 
           {enFlujoEstudiante && trabajosAlternos.length > 0 && (
             <button
+              type="button"
               onClick={() => setMostrarModalAlternos(true)}
               className="text-stone-700 hover:text-ink transition-colors bg-white/90 px-3 py-1 rounded-sm shadow-sm border border-stone-300 font-semibold"
               title="Ver o retomar recorridos guardados"
@@ -486,6 +495,7 @@ export default function PhilosophyChatApp() {
             capituloActual &&
             (stageEfectivo === 'reflexionar' || stageEfectivo === 'leer') && (
               <button
+                type="button"
                 onClick={handleNuevoRecorrido}
                 className="text-amber-900 hover:bg-amber-100 transition-colors bg-amber-50/95 px-3 py-1 rounded-sm shadow-sm border border-amber-300 font-semibold"
                 title="Guarda este avance como trabajo alterno y comienza otro recorrido"
@@ -498,6 +508,7 @@ export default function PhilosophyChatApp() {
             {userProfile?.nombre || user.email}
           </span>
           <button
+            type="button"
             onClick={handleCerrarSesion}
             className="text-crimson hover:text-stone-800 transition-colors bg-white/80 px-3 py-1 rounded-sm shadow-sm border border-stone-200"
           >
@@ -505,11 +516,28 @@ export default function PhilosophyChatApp() {
           </button>
         </div>
 
+        {errorAlternos && (
+          <div
+            role="alert"
+            className="fixed bottom-4 right-8 z-50 bg-white border border-crimson text-crimson text-xs font-sans px-4 py-2.5 rounded-sm shadow-md"
+          >
+            {errorAlternos}
+          </div>
+        )}
+
         {mostrarPanelDocente && userProfile && (
-          <PanelDocente
-            perfil={userProfile}
-            onEntrarComoEstudiante={() => setModoEstudianteDocente(true)}
-          />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center bg-parchment/80 font-serif text-ink">
+                <p className="animate-pulse">Cargando Panel Docente...</p>
+              </div>
+            }
+          >
+            <PanelDocente
+              perfil={userProfile}
+              onEntrarComoEstudiante={() => setModoEstudianteDocente(true)}
+            />
+          </Suspense>
         )}
 
         {enFlujoEstudiante && (
@@ -551,6 +579,7 @@ export default function PhilosophyChatApp() {
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setMostrarModalAlternos(false)}
                 className="text-stone-400 hover:text-ink text-lg px-2"
                 aria-label="Cerrar"
@@ -594,12 +623,14 @@ export default function PhilosophyChatApp() {
 
                       <div className="flex items-center justify-end gap-2 mt-1">
                         <button
+                          type="button"
                           onClick={() => handleEliminarAlterno(item.id)}
                           className="text-[11px] uppercase tracking-wider font-sans text-stone-400 hover:text-crimson px-2 py-1"
                         >
                           Eliminar
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleRetomarAlterno(item)}
                           className="text-[11px] uppercase tracking-wider font-sans font-bold bg-ink text-parchment hover:bg-stone-800 px-3 py-1.5 rounded-sm transition-colors"
                         >

@@ -106,23 +106,6 @@ export const capitulo15: TerminoGlosario[] = [
     description: 'Político y dictador alemán de origen austriaco (1889-1945), líder del Partido Nazi.',
     deepDive: 'Su régimen totalitario, su ideología racista y expansionista y el desencadenamiento de la Segunda Guerra Mundial condujeron al Holocausto, convirtiéndose históricamente en el símbolo supremo de la destrucción sociopolítica y el horror del siglo XX.'
   },
- {
-    term: 'Epicuro',
-    title: 'Epicuro',
-    category: 'Filosofía',
-    imageUrl: '/imagenes/epicuro.jpg', 
-    description: 'Filósofo griego fundador de la escuela que lleva su nombre (341-270 a. C.).',
-    deepDive: 'Su filosofía propone que el propósito de la vida es alcanzar la felicidad (atararaxía) a través del placer moderado, entendido como la ausencia de dolor físico y turbación en el alma, desmitificando el temor a los dioses y a la muerte.'
-  },
-  {
-    term: 'Heidegger',
-    title: 'Martin Heidegger',
-    category: 'Filosofía',
-    imageUrl: '/imagenes/heidegger.jpg', 
-    description: 'Filósofo alemán (1889-1976), uno de los pensadores más influyentes del siglo XX.',
-    deepDive: 'Central en la fenomenología y el existencialismo, su obra "Ser y tiempo" revolucionó el pensamiento al replantear la pregunta por el sentido del ser, definiendo al ser humano (Dasein) a partir de su temporalidad y su condición de "ser-para-la-muerte".'
-  },
-
 ];
 
 
