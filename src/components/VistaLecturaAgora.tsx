@@ -22,6 +22,11 @@ interface VistaLecturaAgoraProps {
   onCambiarCapitulo: () => void;
 }
 
+interface EstadoAvisoParadojas {
+  capituloId: string;
+  mensaje: string;
+}
+
 function normalizarParaBusqueda(texto: string): string {
   return texto
     .normalize('NFD')
@@ -78,7 +83,14 @@ export default function VistaLecturaAgora({
   } = useLecturaAgora({ capituloActual, borradorInicial, onCambiarCapitulo });
 
   const [glosarioCapitulo, setGlosarioCapitulo] = useState<TerminoGlosario[]>([]);
-  const [avisoParadojas, setAvisoParadojas] = useState('');
+  const [estadoAviso, setEstadoAviso] = useState<EstadoAvisoParadojas | null>(null);
+
+  const avisoParadojas =
+    estadoAviso?.capituloId === capituloActual.id ? estadoAviso.mensaje : '';
+
+  const fijarAvisoParadojas = (mensaje: string) => {
+    setEstadoAviso(mensaje ? { capituloId: capituloActual.id, mensaje } : null);
+  };
 
   useEffect(() => {
     let cancelado = false;
@@ -96,6 +108,8 @@ export default function VistaLecturaAgora({
       cancelado = true;
     };
   }, [capituloActual.id]);
+
+  const cargandoTexto = !textoCapitulo || textoCapitulo.trim().length === 0;
 
   const parrafosCapitulo = useMemo(() => {
     const raw = (textoCapitulo || '')
@@ -211,16 +225,20 @@ export default function VistaLecturaAgora({
 
   const exigirParadojasAntesDeAgora = (): boolean => {
     if (!paradoja1Lista) {
-      setAvisoParadojas('Debes proponer una respuesta para la Paradoja 1 antes de ir al Ágora.');
+      fijarAvisoParadojas(
+        'Debes proponer una respuesta para la Paradoja 1 antes de ir al Ágora.'
+      );
       setActiveModal(1);
       return false;
     }
     if (!paradoja2Lista) {
-      setAvisoParadojas('Debes proponer una respuesta para la Paradoja 2 antes de ir al Ágora.');
+      fijarAvisoParadojas(
+        'Debes proponer una respuesta para la Paradoja 2 antes de ir al Ágora.'
+      );
       setActiveModal(2);
       return false;
     }
-    setAvisoParadojas('');
+    fijarAvisoParadojas('');
     return true;
   };
 
@@ -263,7 +281,7 @@ export default function VistaLecturaAgora({
   const handleConfirmarParadojaDesdeLibro = (num: 1 | 2, respuesta: string) => {
     if (num === 1) setCheckpoint1Text(respuesta);
     if (num === 2) setCheckpoint2Text(respuesta);
-    setAvisoParadojas('');
+    fijarAvisoParadojas('');
   };
 
   const esModoLectura = !showChat && !isClosing;
@@ -385,23 +403,31 @@ export default function VistaLecturaAgora({
               }}
             />
           ) : !showChat ? (
-            <LibroLectura
-              key={capituloActual.id}
-              titulo={capituloActual.title}
-              parrafos={parrafosCapitulo}
-              recursos={recursosCapitulo}
-              paradojas={paradojasCapitulo}
-              paradoja1Resuelta={paradoja1Lista}
-              paradoja2Resuelta={paradoja2Lista}
-              paradoja1Texto={checkpoint1Text}
-              paradoja2Texto={checkpoint2Text}
-              onChangeParadoja1={(val) => setCheckpoint1Text(val)}
-              onChangeParadoja2={(val) => setCheckpoint2Text(val)}
-              onConfirmarParadoja={handleConfirmarParadojaDesdeLibro}
-              notasGuardadas={savedNotes}
-              onGuardarNota={handleGuardarNotaDesdeLibro}
-              onIrAlAgora={handleIrAlAgoraDesdeLibro}
-            />
+            cargandoTexto ? (
+              <div className="w-full max-w-5xl mx-auto px-4 md:px-8 py-16 flex items-center justify-center">
+                <p className="font-serif text-sm md:text-base text-stone-200/90 animate-pulse tracking-widest uppercase">
+                  Preparando cuaderno de lectura...
+                </p>
+              </div>
+            ) : (
+              <LibroLectura
+                key={capituloActual.id}
+                titulo={capituloActual.title}
+                parrafos={parrafosCapitulo}
+                recursos={recursosCapitulo}
+                paradojas={paradojasCapitulo}
+                paradoja1Resuelta={paradoja1Lista}
+                paradoja2Resuelta={paradoja2Lista}
+                paradoja1Texto={checkpoint1Text}
+                paradoja2Texto={checkpoint2Text}
+                onChangeParadoja1={(val) => setCheckpoint1Text(val)}
+                onChangeParadoja2={(val) => setCheckpoint2Text(val)}
+                onConfirmarParadoja={handleConfirmarParadojaDesdeLibro}
+                notasGuardadas={savedNotes}
+                onGuardarNota={handleGuardarNotaDesdeLibro}
+                onIrAlAgora={handleIrAlAgoraDesdeLibro}
+              />
+            )
           ) : (
             <div className="max-w-7xl mx-auto w-full flex flex-col flex-1">
               <div className="flex-1">
@@ -445,7 +471,7 @@ export default function VistaLecturaAgora({
             activeModal === 1 ? setCheckpoint1Text(val) : setCheckpoint2Text(val)
           }
           onGuardar={(...args) => {
-            setAvisoParadojas('');
+            fijarAvisoParadojas('');
             return handleGuardarApunte(...args);
           }}
           onCerrar={() => setActiveModal(null)}

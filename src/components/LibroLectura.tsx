@@ -183,7 +183,8 @@ export default function LibroLectura({
   );
 
   const totalPaginas = hojas.length;
-  const esUltimaPagina = paginaActual >= totalPaginas - 1;
+  const paginaSegura = totalPaginas > 0 ? Math.min(paginaActual, totalPaginas - 1) : 0;
+  const esUltimaPagina = totalPaginas > 0 && paginaSegura >= totalPaginas - 1;
 
   const p1Lista =
     resueltasLocales[1] || paradoja1Resuelta || Boolean(respuestasLocales[1].trim());
@@ -305,10 +306,11 @@ export default function LibroLectura({
   };
 
   const ejecutarGiro = (siguiente: number) => {
+    if (totalPaginas <= 0) return;
     const clamped = Math.max(0, Math.min(totalPaginas - 1, siguiente));
-    if (clamped === paginaActual || paginaSaliente) return;
+    if (clamped === paginaSegura || paginaSaliente) return;
 
-    const dir: 'adelante' | 'atras' = clamped > paginaActual ? 'adelante' : 'atras';
+    const dir: 'adelante' | 'atras' = clamped > paginaSegura ? 'adelante' : 'atras';
     const duracionMs =
       dir === 'adelante' ? DURACION_GIRO_ADELANTE_MS : DURACION_GIRO_ATRAS_MS;
 
@@ -317,7 +319,7 @@ export default function LibroLectura({
     if (cuerpoHojaRef.current) cuerpoHojaRef.current.scrollTop = 0;
 
     if (dir === 'adelante') {
-      setPaginaSaliente({ index: paginaActual, dir, duracionMs });
+      setPaginaSaliente({ index: paginaSegura, dir, duracionMs });
       setPaginaActual(clamped);
       window.setTimeout(() => {
         setPaginaSaliente(null);
@@ -349,12 +351,12 @@ export default function LibroLectura({
   };
 
   const irA = (siguiente: number) => {
-    if (overlayParadoja || paginaSaliente) return;
+    if (overlayParadoja || paginaSaliente || totalPaginas <= 0) return;
     const clamped = Math.max(0, Math.min(totalPaginas - 1, siguiente));
-    if (clamped > paginaActual) {
+    if (clamped > paginaSegura) {
       const cruzaP1 =
         !p1Lista &&
-        paginaActual < paradoja1Def.pagina &&
+        paginaSegura < paradoja1Def.pagina &&
         clamped >= paradoja1Def.pagina;
       if (cruzaP1) {
         abrirOverlayParadoja(1, clamped);
@@ -363,7 +365,7 @@ export default function LibroLectura({
 
       const cruzaP2 =
         !p2Lista &&
-        paginaActual < paradoja2Def.pagina &&
+        paginaSegura < paradoja2Def.pagina &&
         clamped >= paradoja2Def.pagina;
       if (cruzaP2) {
         abrirOverlayParadoja(2, clamped);
@@ -437,8 +439,8 @@ export default function LibroLectura({
     setToqueInicio(null);
 
     if (Math.abs(dx) < 70 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
-    if (dx < 0 && !esUltimaPagina) irA(paginaActual + 1);
-    if (dx > 0 && paginaActual > 0) irA(paginaActual - 1);
+    if (dx < 0 && !esUltimaPagina) irA(paginaSegura + 1);
+    if (dx > 0 && paginaSegura > 0) irA(paginaSegura - 1);
   };
 
   useEffect(() => {
@@ -446,29 +448,29 @@ export default function LibroLectura({
       if (overlayParadoja) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'TEXTAREA' || tag === 'INPUT') return;
-      if (e.key === 'ArrowRight') irA(paginaActual + 1);
-      if (e.key === 'ArrowLeft') irA(paginaActual - 1);
+      if (e.key === 'ArrowRight') irA(paginaSegura + 1);
+      if (e.key === 'ArrowLeft') irA(paginaSegura - 1);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  const charsHojaActual = largoHoja(hojas[paginaActual] || []);
+  const charsHojaActual = largoHoja(hojas[paginaSegura] || []);
   const coincididosEnHoja = new Set<string>();
-  const parrafosRenderizados = (hojas[paginaActual] || []).map((parrafo, idx) => ({
+  const parrafosRenderizados = (hojas[paginaSegura] || []).map((parrafo, idx) => ({
     idx,
     contenido: renderizarParrafoConConceptos(parrafo, idx, coincididosEnHoja)
   }));
 
   const recursosDeEstaHoja = recursos.filter((r) => {
     if (typeof r.pagina === 'number') {
-      return r.pagina === paginaActual;
+      return r.pagina === paginaSegura;
     }
     const primeraHoja = hojaDePrimerMatch.get(r.id);
     if (typeof primeraHoja === 'number') {
-      return primeraHoja === paginaActual;
+      return primeraHoja === paginaSegura;
     }
-    return paginaActual === totalPaginas - 1;
+    return totalPaginas > 0 && paginaSegura === totalPaginas - 1;
   });
 
   const renderFichaCita = (recurso: RecursoSubrayado) => {
@@ -592,7 +594,7 @@ export default function LibroLectura({
         )}
 
         <article
-          key={`${paginaActual}-${direccion}`}
+          key={`${paginaSegura}-${direccion}`}
           style={{
             animation:
               paginaSaliente?.dir === 'adelante'
@@ -715,22 +717,22 @@ export default function LibroLectura({
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-sans">
               <button
                 type="button"
-                onClick={() => irA(paginaActual - 1)}
-                disabled={paginaActual === 0 || Boolean(paginaSaliente)}
+                onClick={() => irA(paginaSegura - 1)}
+                disabled={paginaSegura === 0 || Boolean(paginaSaliente)}
                 className="px-3.5 py-1.5 rounded-sm border border-stone-700/40 bg-parchment/80 text-ink disabled:opacity-40 hover:border-ink"
               >
                 ← Hoja anterior
               </button>
 
               <span className="px-3 py-1 text-ink font-semibold bg-parchment/75 border border-stone-500/35 rounded-sm">
-                Hoja {paginaActual + 1} / {totalPaginas}
+                Hoja {totalPaginas > 0 ? paginaSegura + 1 : 0} / {totalPaginas}
               </span>
 
               {!esUltimaPagina ? (
                 <button
                   type="button"
-                  onClick={() => irA(paginaActual + 1)}
-                  disabled={Boolean(paginaSaliente)}
+                  onClick={() => irA(paginaSegura + 1)}
+                  disabled={Boolean(paginaSaliente) || totalPaginas === 0}
                   className="px-4 py-1.5 rounded-sm border border-ink bg-ink text-parchment hover:bg-stone-800 disabled:opacity-50"
                 >
                   Dar vuelta →
@@ -749,7 +751,7 @@ export default function LibroLectura({
             <footer className="flex items-center justify-between text-[11px] font-sans uppercase tracking-widest text-stone-700">
               <span>Notas fijadas: {notasValidas.length}</span>
               <span>
-                {charsHojaActual} car. · p. {paginaActual + 1}
+                {charsHojaActual} car. · p. {totalPaginas > 0 ? paginaSegura + 1 : 0}
               </span>
             </footer>
           </div>

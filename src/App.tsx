@@ -459,7 +459,7 @@ export default function PhilosophyChatApp() {
       )}
 
       <div
-        className={`absolute inset-0 transition-colors duration-1000 z-0 ${
+        className={`absolute inset-0 transition-colors duration-150 z-0 ${
           mostrarEscenaFondo
             ? 'bg-transparent'
             : enFlujoEstudiante && stageEfectivo === 'inicio'
@@ -555,7 +555,7 @@ export default function PhilosophyChatApp() {
             )}
             {stageEfectivo === 'leer' && capituloActual && (
               <VistaLecturaAgora
-                key={capituloActual.id}
+                key={`${stageEfectivo}-${capituloActual.id}`}
                 capituloActual={capituloActual}
                 borradorInicial={borradorInicial}
                 onCambiarCapitulo={handleNuevoRecorrido}
